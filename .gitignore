@@ -7,3 +7,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 build_exe/
+
+# fotos da interface (geradas por scripts/ux_capturas.py)
+docs/ux/capturas/

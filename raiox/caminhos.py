@@ -30,11 +30,13 @@ def pasta_dados_usuario() -> Path:
 
 
 def pasta_dados_padrao() -> Path:
-    """Ordem: ``RAIOX_DADOS`` > ``data/`` do projeto, se já existir (PC de desenvolvimento) > pasta do usuário."""
+    """Ordem: ``RAIOX_DADOS`` > pasta do usuário.
+
+    Desde 06/11 o programa tem um modo só: no PC do autor ele também baixa do GeoSampa por quadrado,
+    igual ao do colega. O ``data/`` do projeto (com ``lotes.parquet``) fica só para os testes, que
+    apontam ``RAIOX_DADOS`` para ele em ``tests/conftest.py``.
+    """
     env = os.environ.get("RAIOX_DADOS")
     if env:
         return Path(env)
-    local = pasta_programa() / "data"
-    if local.is_dir():
-        return local
     return pasta_dados_usuario()

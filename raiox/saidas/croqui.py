@@ -1,4 +1,4 @@
-"""Módulo de geração de croqui vetorial SVG para o Raio-X de Terrenos SP.
+"""Módulo de geração de croqui vetorial SVG para o Raio-X São Paulo Capital.
 
 Gera visualização cartográfica em projeção métrica EPSG:31983 com enquadramento
 automático, escala gráfica, indicador de norte, polígono bruto/líquido,

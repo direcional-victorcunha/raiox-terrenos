@@ -1,4 +1,4 @@
-"""Contratos e modelos de dados do Raio-X de Terrenos SP."""
+"""Contratos e modelos de dados do Raio-X São Paulo Capital."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -23,12 +23,13 @@ class Premissas:
     limite_esconder_pct: float = 50.0       # app.py:315-319 slider da triagem, 10 a 100, value=50
     acesso_via_estreita: bool = False
     vila: bool = False
+    rua_sem_saida: bool = False             # única frente para rua sem saída (Lei 18.081, art. 3º II)
     ticket_unidade: float | None = None
     faixa_alta_tensao_m: float = 30.0
     criterio_meta: str = "vgv"              # app.py:272 "VGV mínimo" | "Área mínima" ("vgv" | "area")
     area_minima_m2: float = 1_500.0         # app.py:291 "Área mínima (m²)", value=1500.0
     # app.py:325-353: só "área pública/parque" e "favela" vêm marcadas para esconder
-    triagem_esconde: tuple[str, ...] = ("publica", "favela")
+    triagem_esconde: tuple[str, ...] = ("publica", "favela", "condominio")
     divisa_min_m: float = 20.0              # app.py:361-365 slider 0 a 60 m, value=20
     mostrar_duplas: bool = True             # app.py:359 "Duplas (2 lotes)", value=True
     mostrar_trincas: bool = True            # app.py:360 "Trincas (3 lotes)", value=True

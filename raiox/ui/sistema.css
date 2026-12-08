@@ -1,0 +1,101 @@
+/* raiox/ui/sistema.css: regras comuns de forma, carregadas por ÚLTIMO (depois de app.css, lote.css e
+   simulador.css), para que todas as abas falem a mesma língua visual. Cada aba cuida de layout;
+   aqui ficam só forma, tamanho e estado dos componentes que se repetem.
+
+   Tabela de referência (auditoria de 10/11/2026, docs/ux/AUDITORIA_CONSISTENCIA.md):
+   - Cantos: controle 8 px · cartão/bloco 12 px · painel/página 14 px · pílula (chip, filtro, caminho) 99 px.
+   - Botões: um só formato (.bt). Primário laranja = a ação principal do quadro (uma por quadro).
+     .bt-pilula vira um apelido de .bt (mesmo formato), para páginas e painéis não divergirem.
+   - Cabeçalho de painel flutuante: faixa de 30 px, rótulo em caixa alta 11 px, seta de recolher à direita.
+   - Página inteira (Comparar, Regiões, Exportações, Ajustes/Dados/Regras): título 16 px + nota + conteúdo,
+     margem 20 px, conteúdo com largura máxima de leitura.
+*/
+:root {
+  --r-ctrl: 8px;
+  --r-cartao: 12px;
+  --r-painel: 14px;
+  --r: 12px; /* o antigo var(--r) era 6 px; passa a ser o canto de cartão */
+}
+
+/* --- Cantos --- */
+.painel, .vidro, .pg, .cfg,
+#aba-lote .lt-painel-esq, #aba-lote #lt-cartoes,
+.grade-prospectar, #aba-lote .grade-lote { border-radius: var(--r-painel); }
+.topo .terreno, .topo .chips { border-radius: var(--r-painel); }
+.grupo, .bloco.caixa, .lote-cartao, .cp-card, .rg-card, .camadas-painel, .leg-caixa, .menu-pop .pop,
+.pop-premissas, .cartao-area, .msg, .faixa-bloqueio, .confirma, .conta, .fonte-regra, .cfg .fonte-regra,
+.pg .vazio-grande, .modal-cartao, .carregando, .aviso-mapa, #sm-fontes { border-radius: var(--r-cartao); }
+
+/* --- Botões e campos: um formato só --- */
+.bt, .bt-pilula, .opcao, .mapa-camadas > .bt, .bt-icone {
+  border-radius: var(--r-ctrl);
+}
+.bt, .bt-pilula {
+  border: 1px solid var(--linha); background: var(--superficie); color: var(--tinta);
+  padding: 4px 10px; font-size: 11.5px; line-height: 1.3; font-weight: 500;
+}
+.bt:hover:not(:disabled), .bt-pilula:hover:not(:disabled) { border-color: var(--tinta-2); }
+.bt.pri, .bt-pilula.pri { background: var(--foco); border-color: var(--foco); color: #fff; font-weight: 600; }
+.bt.pri:hover:not(:disabled), .bt-pilula.pri:hover:not(:disabled) { background: #d85a1c; border-color: #d85a1c; }
+.bt.pri:disabled { background: var(--superficie); border-color: var(--linha); color: var(--tinta-2); opacity: .7; }
+input[type="text"], select, textarea { border-radius: var(--r-ctrl); padding: 4px 8px; }
+.chip-atalho { font-family: var(--f-texto); border-radius: 99px; }
+
+/* --- Cabeçalhos dos painéis flutuantes (Mapa, Terreno, Simulador): uma faixa igual em todos --- */
+.painel-topo-flutuante, #aba-lote .cab, .sm-cabecalho-painel {
+  min-height: 30px; padding: 6px 10px; background: var(--papel); border-bottom: 1px solid var(--linha);
+  font: 600 11px var(--f-titulo); letter-spacing: .08em; text-transform: uppercase; color: var(--tinta-2);
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.painel-topo-flutuante .painel-rot { font: inherit; letter-spacing: inherit; color: inherit; }
+.bt-seta { width: 22px; height: 20px; border-radius: 6px; }
+/* a seta fica sempre à direita do rótulo */
+#pr-painel-detalhe .painel-topo-flutuante { flex-direction: row-reverse; }
+
+/* --- Títulos de bloco dentro dos painéis --- */
+.bloco h3, .sm-grupo legend, .sub, .grupo-rot, .ca-rot {
+  font: 600 11px var(--f-titulo); text-transform: uppercase; letter-spacing: .08em; color: var(--tinta-2);
+}
+
+/* --- Páginas inteiras: Comparar, Regiões, Exportações e Ajustes/Dados/Regras com o mesmo esqueleto --- */
+.pg, .cfg { padding: 18px 22px 28px; }
+.pg h2, .cfg .sec h2 { font: 600 16px var(--f-titulo); color: var(--tinta); margin: 0 0 4px; }
+.pg > .nota, .cfg .sec > .nota { max-width: 760px; }
+
+/* Ajustes: o trilho é a única navegação; as seções do item aberto aparecem em sequência numa página que rola */
+.cfg { display: block !important; overflow-y: auto; overflow-x: hidden; }
+.cfg .secoes, .cfg .secoes[hidden] { display: none !important; }
+.cfg .sec { display: none; padding: 0; max-width: 900px; overflow: visible; }
+.cfg .sec.on { display: block; }
+.cfg .sec.on ~ .sec.on { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--linha); }
+.cfg .linha2 { margin-top: 10px; }
+
+/* --- Estados vazios: mesma caixa em todas as páginas --- */
+.pg .vazio-grande { border-radius: var(--r-painel); padding: 28px 32px; max-width: 520px; }
+
+/* Etiquetas (Lote, Dupla, Escondido): do tamanho do texto, nunca esticadas */
+.tag { justify-self: start; align-self: flex-start; width: auto; }
+
+/* Saídas: a mesma barra fixa no rodapé do painel de resultado, no Terreno e no Simulador */
+.barra-saidas {
+  position: sticky; bottom: -8px; z-index: 3; margin-top: auto;
+  background: var(--superficie); border-top: 1px solid var(--linha); padding: 8px 0 10px;
+}
+.barra-saidas h3 { margin-bottom: 2px; }
+
+/* Simulador: o terreno em uma linha; detalhe sob demanda */
+.sm-terreno-resumo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.sm-terreno-det > summary { cursor: pointer; color: var(--tinta-2); list-style: none; margin-top: 2px; }
+.sm-terreno-det > summary::-webkit-details-marker { display: none; }
+.sm-terreno-det[open] > summary { margin-bottom: 4px; }
+.sm-auto { margin-bottom: 4px; }
+
+/* Mapa: o painel de busca começa pelo lote; as áreas prontas ficam agrupadas e abrem ao clicar */
+.areas-prontas { border: 1px solid var(--linha); border-radius: var(--r-cartao); padding: 6px 8px; }
+.areas-prontas > summary { cursor: pointer; list-style: none; font-weight: 600; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.areas-prontas > summary::-webkit-details-marker { display: none; }
+.areas-prontas[open] > summary { margin-bottom: 6px; }
+.areas-prontas-corpo { display: grid; gap: 6px; }
+
+/* Caminho do topo = fluxo de trabalho (numerado); o trilho é o índice */
+.caminho .caminho-rot { font: 600 11px var(--f-titulo); text-transform: uppercase; letter-spacing: .08em; color: var(--tinta-2); padding: 0 4px 0 2px; }

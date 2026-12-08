@@ -1,9 +1,8 @@
 """Aba Prospectar: lotes, duplas e trincas que batem a meta numa área, e todos os lotes dela.
 
 Área de busca (sempre explícita na tela, com o tamanho):
-- "circulo": círculo de X m em volta de um lote central (SQL, endereço ou identificador);
-- "faixa": faixa de X m ao longo de uma rua (raiox.faixa, aproximada pelos lotes do logradouro)
-  ou a faixa pronta da Av. Marechal Tito (o polígono do app antigo, data/regioes/marechal-tito);
+- "circulo": círculo de X m em volta de um lote central (SQL ou identificador);
+- "faixa": a faixa pronta da Av. Marechal Tito (o polígono do app antigo, data/regioes/marechal-tito);
 - "kmz": polígono de um KMZ de região (vários polígonos = união), salvo em disco para reabrir.
 
 Modos de exibição (raiox.oportunidades): "Só oportunidades" e "Todos os lotes". O estado da aba
@@ -25,7 +24,6 @@ import numpy as np
 import shapely
 
 from raiox import dados, entorno, mapa, oportunidades, raio_x, regioes
-from raiox import faixa as faixa_rua
 from raiox.abas.comum import Comum, ErroUsuario, converter_numero, poligonos_do_kmz
 from raiox.area_util import preco_m2_efetivo
 from raiox.busca import Achado
@@ -37,15 +35,11 @@ from raiox.tipos import Entorno, LoteCadastro, NaoEncontrado, Premissas
 # da via (43,8 km²). A faixa montada pelos lotes da "AV MAL TITO" dá 32,9 km² e cobre ~75% dele,
 # por isso o atalho usa o polígono antigo (decisão da Aria, 29/10).
 REGIAO_MARECHAL_TITO = "marechal-tito"
-LARGURA_MAX_FAIXA_M = 5000.0  # contrato de raiox.faixa (largura > 5.000 m é recusada)
 RAIO_PONTO_MIN_M, RAIO_PONTO_MAX_M = 100.0, 5000.0  # controle "Marcar no mapa" (pedido do autor)
 MIN_VERTICES_DESENHO = 3
+_SP_LON, _SP_LAT = (-46.83, -46.36), (-24.01, -23.35)  # retângulo do município de SP, com folga
 _FOLGA_CLIQUE_GRAUS = 0.0002  # ~20 m: retângulo para achar os lotes candidatos sob o clique
 LIMITE_LOTES_MAPA = 8000  # modo "Todos os lotes": acima disto no retângulo, pede para aproximar (zoom 16 na faixa densa: ~7.600)
-_AVISO_FAIXA_POR_LOTES = (
-    "Faixa aproximada pelos lotes do logradouro: pode ficar menor que o traçado da via "
-    "(na Av. Marechal Tito, 32,9 km² contra 43,8 km² do polígono antigo)."
-)
 
 
 @dataclass(frozen=True)
@@ -107,6 +101,7 @@ def consulta_de_dict(entrada: Mapping[str, Any] | None) -> Consulta:
     tipos: dict[str, type | tuple[type, ...]] = {
         "modo": str, "filtro": str, "ordem": str, "decrescente": bool, "ver_todas": bool,
         "pagina": int, "por_pagina": int, "zona": (str, type(None)), "uso": (str, type(None)),
+        "esconder_verticalizados": bool,
     }
     kwargs: dict[str, Any] = {}
     for chave, valor in entrada.items():
@@ -155,9 +150,9 @@ class AbaProspectar:
         }
 
     def buscar_centro(self, texto: str) -> dict[str, Any]:
-        """Acha o lote central por SQL, endereço ou identificador (sem calcular o entorno)."""
+        """Acha o lote central por SQL ou identificador (sem calcular o entorno)."""
         if not isinstance(texto, str) or not texto.strip():
-            raise ErroUsuario("Digite o SQL, o endereço ou o identificador do lote central.")
+            raise ErroUsuario("Digite o SQL ou o identificador do lote central.")
         achado = raio_x.localizar(texto.strip())
         if isinstance(achado, Achado):
             return self._definir_centro(achado.lote, list(achado.avisos))
@@ -293,6 +288,8 @@ class AbaProspectar:
         y = converter_numero("lat", lat)
         if not (-180.0 <= x <= 180.0 and -90.0 <= y <= 90.0):
             raise ErroUsuario("O ponto marcado está fora do mapa (longitude/latitude inválidas).")
+        if not (_SP_LON[0] <= x <= _SP_LON[1] and _SP_LAT[0] <= y <= _SP_LAT[1]):
+            raise ErroUsuario("O ponto marcado está fora do município de São Paulo; o Raio-X só tem dados de SP.")
         raio = converter_numero("raio_m", raio_m)
         if not RAIO_PONTO_MIN_M <= raio <= RAIO_PONTO_MAX_M:
             raise ErroUsuario(
@@ -360,33 +357,6 @@ class AbaProspectar:
         resposta = self._calcular(area, p)
         resposta["regiao_salva"] = salva
         return resposta
-
-    def faixa(self, texto: str, largura_m: float | int | str, p: Premissas) -> dict[str, Any]:
-        """Faixa de `largura_m` metros ao longo de uma rua (aproximada pelos lotes do logradouro)."""
-        if not isinstance(texto, str) or not texto.strip():
-            raise ErroUsuario("Digite o nome da rua ou avenida (ex.: AV MAL TITO).")
-        largura = _metros("largura_m", largura_m, LARGURA_MAX_FAIXA_M)
-        _exigir_preco(p)
-        try:
-            fx = faixa_rua.faixa_ao_longo_da_rua(texto.strip(), largura)
-        except ValueError as exc:
-            return {
-                "tipo": "FaixaNaoEncontrada",
-                "mensagem": str(exc),
-                "sugestoes": faixa_rua.logradouros_parecidos(texto.strip()),
-            }
-        area = AreaProspeccao(
-            tipo="faixa",
-            rotulo=f"faixa de {_txt_m(largura)} m ao longo de {fx.logradouro} ({fx.n_lotes_eixo} lotes no eixo)",
-            area_wkt=fx.wkt_wgs84,
-            centro_wkt=None,
-            raio_m=None,
-            largura_m=largura,
-            area_km2=fx.area_km2,
-            etiqueta_arquivo=_etiqueta(f"faixa_{fx.logradouro}"),
-            avisos=(_AVISO_FAIXA_POR_LOTES, *fx.avisos, *_aviso_area_grande(fx.area_km2)),
-        )
-        return self._calcular(area, p)
 
     def faixa_marechal_tito(self, p: Premissas) -> dict[str, Any]:
         """Atalho: a faixa de 1.500 m da Av. Marechal Tito do app antigo (mesmo polígono)."""

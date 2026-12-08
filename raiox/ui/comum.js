@@ -55,6 +55,33 @@
     padrao: { color: "#94a3b8", weight: 1.5, fillOpacity: 0.1 }
   };
 
+  // Zoneamento (Lei 18.177/24): cor por grupo de zona, para dar para ler o mapa sem clicar.
+  // A ordem importa: vale o primeiro grupo com um prefixo que case (ZC-ZEIS e ZCOR antes de ZC).
+  const GRUPOS_ZONA = [
+    { nome: "Eixos (ZEU, ZEUP)", cor: "#7c3aed", prefixos: ["ZEU"] },
+    { nome: "Eixos previstos (ZEM, ZEMP)", cor: "#c084fc", prefixos: ["ZEM"] },
+    { nome: "ZEIS", cor: "#dc2626", prefixos: ["ZEIS", "ZC-ZEIS"] },
+    { nome: "Corredores (ZCOR)", cor: "#ec4899", prefixos: ["ZCOR"] },
+    { nome: "Centralidades (ZC)", cor: "#f97316", prefixos: ["ZC"] },
+    { nome: "Mistas (ZM, ZMIS)", cor: "#eab308", prefixos: ["ZM"] },
+    { nome: "Residenciais (ZER, ZPR)", cor: "#65a30d", prefixos: ["ZER", "ZPR"] },
+    { nome: "Industriais e econômicas (ZPI, ZDE)", cor: "#475569", prefixos: ["ZPI", "ZDE"] },
+    { nome: "Ambientais (ZEPAM, ZEP, ZPDS)", cor: "#15803d", prefixos: ["ZEPAM", "ZEP", "ZPDS"] },
+    { nome: "Ocupação especial (ZOE)", cor: "#a16207", prefixos: ["ZOE"] },
+    { nome: "Praças, canteiros e clubes", cor: "#9ca3af", prefixos: ["Pra", "AC"] }
+  ];
+  const GRUPO_ZONA_OUTRAS = { nome: "Outras", cor: "#94a3b8" };
+
+  function grupoDaZona(sigla) {
+    const s = String(sigla || "").trim();
+    return GRUPOS_ZONA.find((g) => g.prefixos.some((p) => s.startsWith(p))) || GRUPO_ZONA_OUTRAS;
+  }
+
+  function estiloZona(feature) {
+    const g = grupoDaZona(feature && feature.properties && feature.properties.cd_zoneamento_perimetro);
+    return { color: g.cor, weight: 1, opacity: 0.9, fillColor: g.cor, fillOpacity: 0.28 };
+  }
+
   // --- Utilidades de DOM e texto ---
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -178,23 +205,84 @@
     setTimeout(() => { if (chamadasPendentes <= 0) f.hidden = true; }, 7000);
   }
 
-  // Versão nova do programa no GitHub (só no programa empacotado). Nunca atualiza sozinho.
+  // Versão nova do programa no GitHub (só no programa empacotado; protótipo docs/mockups/atualizacao_v1.html).
+  // Baixa sozinho em segundo plano; troca no botão ou, sozinho, na próxima abertura. Nunca no meio do trabalho.
+  // Versão abaixo da mínima publicada (erro de conta): tela de bloqueio até atualizar.
   async function avisoVersaoNova() {
-    const faixa = document.getElementById("faixa-versao");
+    const $ = (id) => document.getElementById(id);
+    const faixa = $("faixa-versao");
     if (!faixa) return;
     const r = await chamar("programa_verificar");
+    if (r.ok && r.versao_atual) { $("selo-versao-num").textContent = r.versao_atual; $("bloqueio-versao-atual").textContent = r.versao_atual; }
     if (!r.ok || !r.nova) return;
-    document.getElementById("faixa-versao-texto").textContent =
-      "Há uma versão nova do Raio-X (" + r.nova.versao + ")." + (r.nova.notas ? " " + r.nova.notas : "");
-    faixa.style.top = "40px";
+    const nova = r.nova;
+    const texto = $("faixa-versao-texto");
+    const mostrar = (ids, sim) => ids.forEach((id) => { $(id).hidden = !sim; });
     faixa.hidden = false;
-    document.getElementById("faixa-versao-depois").onclick = () => { faixa.hidden = true; };
-    document.getElementById("faixa-versao-sim").onclick = async () => {
-      if (!r.nova.pode_trocar) { document.getElementById("faixa-versao-texto").textContent = "Este programa está numa pasta protegida. Baixe a versão nova em " + r.nova.pagina; return; }
-      document.getElementById("faixa-versao-texto").textContent = "Baixando a versão nova… o programa vai fechar e abrir sozinho.";
+    faixa.classList.toggle("erro", !nova.confere || !nova.pode_trocar);
+    mostrar(["faixa-versao-notas", "faixa-versao-barra", "faixa-versao-sim", "faixa-versao-depois"], false);
+
+    if (!nova.confere) {
+      texto.textContent = "Apareceu uma versão nova (" + nova.versao + "), mas o carimbo de segurança não confere: não instalei. Continue usando esta versão e avise o autor.";
+      $("faixa-versao-depois").textContent = "Entendi"; mostrar(["faixa-versao-depois"], true);
+      $("faixa-versao-depois").onclick = () => { faixa.hidden = true; };
+      return;
+    }
+    if (!nova.pode_trocar) {
+      texto.textContent = "Há uma versão nova (" + nova.versao + "), mas este programa está numa pasta protegida e não consegue se trocar sozinho. Baixe em " + nova.pagina;
+      return;
+    }
+    if (nova.notas) {
+      $("faixa-versao-notas").hidden = false;
+      $("faixa-versao-notas").onclick = (ev) => { ev.preventDefault(); alert("O que mudou na " + nova.versao + ":\n\n" + nova.notas); };
+    }
+    const bloqueio = $("bloqueio-versao");
+    if (nova.critica) {
+      faixa.hidden = true;
+      $("bloqueio-versao-motivo").textContent = nova.motivo || "Detalhes com o autor.";
+      bloqueio.hidden = false;
+      $("bloqueio-versao-fechar").onclick = () => chamar("programa_fechar");
+    }
+    const trocar = async () => {
+      texto.textContent = "Fechando para instalar a " + nova.versao + "… o programa abre de novo sozinho em alguns segundos.";
+      $("bloqueio-versao-situacao").textContent = "Instalando… o programa abre de novo sozinho.";
+      mostrar(["faixa-versao-sim", "faixa-versao-depois", "faixa-versao-notas"], false);
+      $("bloqueio-versao-sim").disabled = true;
       const res = await chamar("programa_atualizar");
-      if (!res.ok || !res.trocando) document.getElementById("faixa-versao-texto").textContent = "Não consegui atualizar: " + (res.erro || res.motivo || "tente de novo mais tarde.");
+      if (!res.ok || !res.trocando) {
+        const erro = "Não consegui atualizar: " + (res.erro || res.motivo || "tente de novo mais tarde.");
+        texto.textContent = erro; $("bloqueio-versao-situacao").textContent = erro;
+      }
     };
+    $("faixa-versao-sim").onclick = trocar;
+    $("bloqueio-versao-sim").onclick = trocar;
+    $("faixa-versao-depois").textContent = "Depois";
+    $("faixa-versao-depois").onclick = () => { faixa.hidden = true; };
+
+    texto.textContent = "Versão " + nova.versao + " encontrada: baixando em segundo plano. Pode continuar trabalhando.";
+    mostrar(["faixa-versao-barra"], true);
+    for (;;) {
+      await new Promise((ok) => setTimeout(ok, 1500));
+      const e = await chamar("programa_estado");
+      const b = (e.ok && e.baixa) || {};
+      const pct = (b.pct || 0) + "%";
+      $("faixa-versao-barra").firstElementChild.style.width = pct;
+      $("bloqueio-versao-barra").firstElementChild.style.width = pct;
+      if (b.fase === "pronta") break;
+      if (b.fase === "erro" || !e.ok) {
+        const erro = "Não consegui baixar a versão " + nova.versao + ": " + (b.erro || e.erro || "falha de rede") + " Tento de novo na próxima abertura.";
+        texto.textContent = erro; faixa.classList.add("erro"); mostrar(["faixa-versao-barra"], false);
+        $("bloqueio-versao-situacao").textContent = erro;
+        mostrar(["faixa-versao-depois"], true);
+        return;
+      }
+    }
+    mostrar(["faixa-versao-barra"], false);
+    texto.textContent = "Versão " + nova.versao + " pronta. Ela entra sozinha da próxima vez que você abrir o programa, ou agora, se preferir (leva uns 15 s).";
+    mostrar(["faixa-versao-sim", "faixa-versao-depois"], true);
+    $("bloqueio-versao-situacao").textContent = "A versão corrigida já está baixada. Atualizar leva uns 30 segundos.";
+    $("bloqueio-versao-barra").hidden = true;
+    $("bloqueio-versao-sim").disabled = false;
   }
 
   // Programa instalado: sem o cadastro da cidade, a busca por endereço some e o atalho da Marechal Tito
@@ -209,10 +297,46 @@
     if (sm) { sm.placeholder = "SQL ou identificador (áreas já abertas)"; sm.setAttribute("aria-label", "Terreno a simular"); }
     troca("lt-busca-rotulo", "textContent", "SQL ou KMZ do terreno");
     const vazio = document.getElementById("lt-mapa-vazio");
-    if (vazio) vazio.innerHTML = "Nenhum terreno em foco. Escolha um lote no <b>Prospectar</b> (marque um ponto no mapa, desenhe a área ou solte um KMZ).";
+    if (vazio) vazio.innerHTML = "Nenhum terreno escolhido. Escolha um lote no <b>Prospectar</b> (marque um ponto no mapa, desenhe a área ou solte um KMZ).";
   }
 
   // Aviso (nunca automático): dados baixados há mais de 30 dias.
+  // Premissas → "Baixar a cidade inteira": inicia no Python e consulta o andamento a cada 2 s.
+  function atualizarProgressoDownload(r) {
+    if (!r) return;
+    const pct = r.ativo ? (r.total ? Math.round(100 * r.feito / r.total) : 0) : (r.quadrados_no_municipio ? Math.round(100 * r.lotes_baixados / r.quadrados_no_municipio) : 0);
+    const chipVal = document.getElementById("chip-dados-val");
+    if (chipVal) chipVal.textContent = pct + "%";
+    const barraProg = document.getElementById("cfg-dados-prog-barra");
+    if (barraProg) barraProg.style.width = pct + "%";
+  }
+
+  function ligarDownloadCidade() {
+    const bt = document.getElementById("dados-btn-cidade");
+    const parar = document.getElementById("dados-btn-parar");
+    const st = document.getElementById("dados-cidade-status");
+    if (!bt) return;
+    let timer = null;
+    const mostrar = (r) => {
+      atualizarProgressoDownload(r);
+      if (!r || !r.ok) { st.textContent = r && r.erro ? "Erro: " + r.erro : ""; return; }
+      if (r.ativo) {
+        const pct = r.total ? Math.round(100 * r.feito / r.total) : 0;
+        const min = Math.round((Date.now() / 1000 - r.inicio) / 60);
+        st.textContent = r.etapa + " · " + r.feito + " de " + r.total + " (" + pct + "%) · " + min + " min" + (r.erros ? " · " + r.erros + " falhas (tenta de novo na próxima vez)" : "");
+      } else {
+        st.textContent = (r.etapa ? r.etapa + " · " : "") + "Município: " + r.lotes_baixados + " de " + r.quadrados_no_municipio + " quadrados de lotes baixados" +
+          (r.zoneamento_conferido < r.quadrados_retangulo ? " (mapa da cidade ainda incompleto)" : "") + " · " + r.tamanho_mb + " MB em disco";
+      }
+      bt.hidden = Boolean(r.ativo); parar.hidden = !r.ativo;
+      if (r.ativo && !timer) timer = setInterval(async () => mostrar(await chamar("cidade_estado")), 2000);
+      if (!r.ativo && timer) { clearInterval(timer); timer = null; }
+    };
+    bt.onclick = async () => { st.textContent = "Começando…"; await chamar("cidade_baixar"); mostrar(await chamar("cidade_estado")); };
+    parar.onclick = async () => { await chamar("cidade_parar"); mostrar(await chamar("cidade_estado")); };
+    chamar("cidade_estado").then(mostrar);
+  }
+
   async function avisoDadosAntigos() {
     const faixa = document.getElementById("faixa-atualizar");
     if (!faixa) return;
@@ -254,6 +378,11 @@
           ". As outras abas continuam funcionando.";
         faixa.classList.remove("hidden");
         console.error("[aba " + nome + "]", e);
+        // Grava no raiox.log (com a pilha) para dar para achar a linha depois; nunca pode gerar outro erro.
+        try {
+          const p = window.pywebview && window.pywebview.api && window.pywebview.api.registrar_erro_tela;
+          if (p) p(nome, mensagemDeErro(e), (e && e.stack) || "").catch(() => {});
+        } catch (_) { /* sem ponte: só fica no console */ }
       },
       // Embrulha um tratador de evento: erro (síncrono ou de promessa) vira faixa nesta aba.
       proteger(fn) {
@@ -293,19 +422,93 @@
     return chamarGancho(nomeDestino, metodo, ...args);
   }
 
-  function ativarAba(nome) {
-    if (!abas.has(nome)) return undefined;
-    abaAtiva = nome;
-    document.querySelectorAll(".aba-botao").forEach((b) => {
-      b.setAttribute("aria-selected", b.dataset.aba === nome ? "true" : "false");
+  // Vista dentro da aba Prospectar: "mapa" (definir a área) ou "candidatos" (a lista da área).
+  let vistaAtual = "mapa";
+  let secaoAtual = "negocio";   // seção aberta em Ajustes (o trilho tem Dados e Regras como atalhos para ela)
+  // Regra do ✓ no caminho do topo (decidida pelo o autor em 10/11/2026): só marca a etapa feita DE FATO.
+  //   Área ✓       = há uma área calculada no Mapa;
+  //   Candidatos ✓ = a lista desta área foi aberta (zera quando outra área é calculada);
+  //   Terreno ✓    = a ficha (aba Terreno) foi aberta com o terreno escolhido atual;
+  //   Simulador ✓  = houve uma simulação com o terreno escolhido atual.
+  // Trocar o terreno escolhido zera Terreno e Simulador.
+  const fluxo = { area: false, n: 0, idArea: 0, listaVista: false, terrenoAberto: false, simulou: false, chaveFoco: null };
+  // Terrenos marcados com ☆ para comparar (só nesta sessão): chave -> retrato dos números no momento da marcação.
+  const comparacao = new Map();
+
+  function atualizarFluxo() {
+    document.querySelectorAll("#rail .aba-botao").forEach((b) => {
+      const v = b.dataset.vista || "mapa";
+      let sel = b.dataset.aba === abaAtiva && (abaAtiva !== "prospectar" || v === vistaAtual);
+      if (b.dataset.aba === "configuracoes" && sel) {
+        sel = b.dataset.secao === "negocio" ? !["dados", "lei"].includes(secaoAtual) : b.dataset.secao === secaoAtual;
+      }
+      b.setAttribute("aria-selected", sel ? "true" : "false");
+      if (b.dataset.aba === "comparar") {
+        b.disabled = comparacao.size === 0;
+        const n = b.querySelector(".n");
+        if (n) { n.hidden = comparacao.size === 0; n.textContent = comparacao.size; }
+      }
+      if (b.dataset.vista === "candidatos") {
+        b.disabled = !fluxo.area;
+        b.title = fluxo.area ? "Candidatos: a lista da área definida" : "Defina uma área no Mapa primeiro";
+        const n = b.querySelector(".n");
+        if (n) { n.hidden = !fluxo.area; n.textContent = fluxo.n; }
+      }
     });
+    const c = document.getElementById("caminho");
+    if (!c) return;
+    const passos = [
+      ["Área", "prospectar", "mapa", fluxo.area, true],
+      ["Candidatos", "prospectar", "candidatos", fluxo.area && fluxo.listaVista, fluxo.area],
+      ["Terreno", "lote", null, Boolean(foco) && fluxo.terrenoAberto, true],
+      ["Simulador", "simulador", null, Boolean(foco) && fluxo.simulou, true]
+    ];
+    c.replaceChildren(Object.assign(document.createElement("span"), { className: "caminho-rot", textContent: "Fluxo" }));
+    passos.forEach(([rotulo, aba, vista, feito, ativo], i) => {
+      if (i) { const sp = document.createElement("span"); sp.className = "sep"; sp.textContent = "›"; c.appendChild(sp); }
+      const atual = aba === abaAtiva && (aba !== "prospectar" || vista === vistaAtual);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "passo" + (atual ? " atual" : (feito ? " feito" : ""));
+      // o caminho é o FLUXO (numerado, com ✓); o trilho à esquerda é o ÍNDICE de todas as seções
+      b.textContent = (feito && !atual ? "✓ " : (i + 1) + " ") + rotulo;
+      b.title = "Passo " + (i + 1) + " do fluxo: " + rotulo + (feito ? " (feito)" : "");
+      b.disabled = !ativo;
+      if (atual) b.setAttribute("aria-current", "step");
+      b.dataset.feito = feito ? "1" : "0";
+      b.addEventListener("click", () => ativarAba(aba, vista || undefined));
+      c.appendChild(b);
+    });
+  }
+
+  function ativarAba(nome, vista) {
+    if (!abas.has(nome)) return undefined;
+    const antes = abaAtiva;
+    if (nome === "prospectar") vistaAtual = vista || (antes === "prospectar" ? vistaAtual : "mapa");
+    if (nome === "configuracoes" && vista) secaoAtual = vista;
+    abaAtiva = nome;
+    if (nome === "prospectar" && vistaAtual === "candidatos" && fluxo.area) fluxo.listaVista = true;
+    if (nome === "lote" && foco) fluxo.terrenoAberto = true;
     document.querySelectorAll("main#abas > .aba").forEach((s) => {
       s.classList.toggle("hidden", s.id !== "aba-" + nome);
     });
+    atualizarFluxo();
+    if (nome === "prospectar") chamarGancho("prospectar", "aoMudarVista", vistaAtual);
+    if (nome === "configuracoes" && vista && window.RaioX.abrirSecaoConfiguracoesAba) window.RaioX.abrirSecaoConfiguracoesAba(vista);
     return chamarGancho(nome, "aoAtivar");
   }
 
   function iniciarAbas() {
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "F5") {
+        e.preventDefault();
+        document.querySelectorAll('link[rel="stylesheet"]').forEach((l) => {
+          const base = l.getAttribute("href").split("?")[0];
+          l.setAttribute("href", base + "?v=" + Date.now());
+        });
+        window.location.reload();
+      }
+    });
     for (const def of definicoes) {
       const ctx = criarContexto(def.nome, def.rotulo);
       const registro = { ctx, api: null, erroInicio: null };
@@ -325,8 +528,8 @@
       abas.set(nome, { ctx, api: null, erroInicio: "o script da aba não carregou" });
       ctx.falha(new Error("o script da aba não carregou"));
     });
-    document.querySelectorAll(".aba-botao").forEach((b) => {
-      b.addEventListener("click", () => ativarAba(b.dataset.aba));
+    document.querySelectorAll("#rail .aba-botao").forEach((b) => {
+      b.addEventListener("click", () => ativarAba(b.dataset.aba, b.dataset.vista || b.dataset.secao || undefined));
     });
     ativarAba("prospectar");
   }
@@ -338,20 +541,22 @@
   function camposPremissas() {
     const ids = {
       regime: "prem-regime", multiplicador: "prem-multiplicador", cota: "prem-cota-solidariedade",
-      zeup: "prem-zeup-ativada", zem: "prem-zem-ca4", via: "prem-acesso-via-estreita", vila: "prem-vila",
+      zeup: "prem-zeup-ativada", zem: "prem-zem-ca4", via: "prem-acesso-via-estreita", vila: "prem-vila", semSaida: "prem-rua-sem-saida",
       fator: "prem-fator-privativo", fatorErro: "prem-fator-erro",
       preco: "prem-preco-m2", precoErro: "prem-preco-erro",
       ticket: "prem-ticket-unidade", ticketErro: "prem-ticket-erro",
       area: "prem-area-media", areaErro: "prem-area-erro",
       divergencia: "prem-divergencia", divergenciaErro: "prem-divergencia-erro",
-      status: "premissas-status", gaveta: "gaveta-premissas", botao: "btn-premissas",
-      rapRegime: "rap-regime", rapPreco: "rap-preco", rapMeta: "rap-meta", btnTema: "btn-tema"
+      status: "premissas-status",
+      rapRegime: "rap-regime", rapPreco: "rap-preco", rapMeta: "rap-meta"
     };
     for (const [chave, id] of Object.entries(ids)) {
       const e = document.getElementById(id);
       if (!e) throw new Error("campo #" + id + " das premissas não existe na tela");
       premissasForm[chave] = e;
     }
+    const premMeta = document.getElementById("prem-meta");
+    if (premMeta) premissasForm.premMeta = premMeta;
   }
 
   function sincronizarFormularioPremissas() {
@@ -364,6 +569,7 @@
     f.zem.checked = Boolean(premissas.zem_ca4);
     f.via.checked = Boolean(premissas.acesso_via_estreita);
     f.vila.checked = Boolean(premissas.vila);
+    f.semSaida.checked = Boolean(premissas.rua_sem_saida);
     f.fator.value = premissas.fator_privativo != null ? fmt.decimal.format(premissas.fator_privativo) : "";
     f.preco.value = premissas.preco_m2 != null ? fmt.inteiro.format(premissas.preco_m2) : "";
     f.ticket.value = premissas.ticket_unidade != null ? fmt.inteiro.format(premissas.ticket_unidade) : "";
@@ -372,6 +578,18 @@
     if (f.rapRegime) f.rapRegime.value = premissas.regime;
     if (f.rapPreco) f.rapPreco.value = premissas.preco_m2 != null ? fmt.inteiro.format(premissas.preco_m2) : "";
     if (f.rapMeta) f.rapMeta.value = fmt.decimal.format(premissas.meta_vgv / 1e6);
+    if (f.premMeta) f.premMeta.value = fmt.decimal.format(premissas.meta_vgv / 1e6);
+    const chipMult = document.getElementById("chip-multiplicador");
+    const ligado = Boolean(premissas.multiplicador_ehis_ehmp);
+    if (chipMult) chipMult.setAttribute("aria-pressed", ligado ? "true" : "false");
+    const multVal = document.getElementById("chip-multiplicador-val");
+    if (multVal) multVal.textContent = ligado ? "ligado" : "desligado";
+    const resumo = document.getElementById("premissas-resumo");
+    if (resumo) {
+      const reg = { R2V_LIVRE: "R2V", EHMP: "EHMP", EHIS: "EHIS" }[premissas.regime] || premissas.regime;
+      const preco = premissas.preco_m2 != null ? "R$ " + fmt.inteiro.format(premissas.preco_m2) + "/m²" : (premissas.ticket_unidade != null ? "pelo ticket" : "sem preço");
+      resumo.textContent = reg + " · " + preco + " · meta " + fmt.decimal.format(premissas.meta_vgv / 1e6) + " mi" + (ligado ? " · multiplicador" : "");
+    }
     atualizarStatusPremissas();
   }
 
@@ -425,6 +643,7 @@
       zem_ca4: f.zem.checked,
       acesso_via_estreita: f.via.checked,
       vila: f.vila.checked,
+      rua_sem_saida: f.semSaida.checked,
       fator_privativo: fator,
       preco_m2: preco,
       ticket_unidade: ticket,
@@ -455,23 +674,16 @@
     if (novas) await alterarPremissas(novas, true);
   }
 
-  function abrirGaveta(abrir) {
-    premissasForm.gaveta.classList.toggle("hidden", !abrir);
-    premissasForm.botao.setAttribute("aria-expanded", abrir ? "true" : "false");
-  }
-
   function aplicarTema(escuro) {
     document.body.classList.toggle("tema-escuro", Boolean(escuro));
-    if (premissasForm.btnTema) {
-      premissasForm.btnTema.textContent = escuro ? "☀️" : "🌙";
-      premissasForm.btnTema.setAttribute("aria-pressed", escuro ? "true" : "false");
-      premissasForm.btnTema.title = escuro ? "Mudar para modo claro" : "Mudar para modo escuro";
-    }
+    const selTema = document.getElementById("cfg-sel-tema");
+    if (selTema) selTema.value = escuro ? "escuro" : "claro";
     try { localStorage.setItem("raiox_tema_escuro", escuro ? "1" : "0"); } catch (e) { /* sem localStorage */ }
   }
 
   function aplicarEscala(valor) {
     const sel = document.getElementById("sel-escala");
+    if (!sel) return;
     const opcoes = Array.from(sel.options).map((o) => Number(o.value));
     const v = opcoes.includes(Number(valor)) ? Number(valor) : 1;
     document.documentElement.style.setProperty("--esc", String(v));
@@ -484,7 +696,8 @@
     let salva = 1;
     try { salva = Number(localStorage.getItem("raiox_escala_ui")) || 1; } catch (e) { salva = 1; }
     aplicarEscala(salva);
-    document.getElementById("sel-escala").addEventListener("change", (e) => aplicarEscala(e.target.value));
+    const sel = document.getElementById("sel-escala");
+    if (sel) sel.addEventListener("change", (e) => aplicarEscala(e.target.value));
   }
 
   async function aoMudarRapidas() {
@@ -501,13 +714,25 @@
   function iniciarPremissas() {
     camposPremissas();
     const f = premissasForm;
-    [f.regime, f.multiplicador, f.cota, f.zeup, f.zem, f.via, f.vila].forEach((c) => c.addEventListener("change", aoMudarFormulario));
+    [f.regime, f.multiplicador, f.cota, f.zeup, f.zem, f.via, f.vila, f.semSaida].forEach((c) => c.addEventListener("change", aoMudarFormulario));
     [f.fator, f.preco, f.ticket, f.area, f.divergencia].forEach((inp) => {
       inp.addEventListener("change", aoMudarFormulario);
       inp.addEventListener("keydown", (e) => {
         if (e.key === "Enter") { e.preventDefault(); aoMudarFormulario(); }
       });
     });
+    if (f.premMeta) {
+      const salvarMeta = async () => {
+        const meta = parsearNumeroDigitado(f.premMeta.value);
+        if (meta !== null && !Number.isNaN(meta) && meta > 0) {
+          await alterarPremissas({ meta_vgv: meta * 1e6 }, true);
+        }
+      };
+      f.premMeta.addEventListener("change", salvarMeta);
+      f.premMeta.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); salvarMeta(); }
+      });
+    }
     f.rapRegime.addEventListener("change", aoMudarRapidas);
     [f.rapPreco, f.rapMeta].forEach((inp) => {
       inp.addEventListener("change", aoMudarRapidas);
@@ -515,6 +740,24 @@
         if (e.key === "Enter") { e.preventDefault(); aoMudarRapidas(); }
       });
     });
+    // Botão "Premissas ▾": abre/fecha o popover (Esc ou clique fora fecha)
+    const btnPrem = document.getElementById("btn-premissas");
+    const popPrem = document.getElementById("pop-premissas");
+    const fecharPrem = () => { if (popPrem && !popPrem.hidden) { popPrem.hidden = true; btnPrem.setAttribute("aria-expanded", "false"); } };
+    if (btnPrem && popPrem) {
+      btnPrem.addEventListener("click", (e) => {
+        e.stopPropagation();
+        popPrem.hidden = !popPrem.hidden;
+        btnPrem.setAttribute("aria-expanded", popPrem.hidden ? "false" : "true");
+        if (!popPrem.hidden) f.rapRegime.focus();
+      });
+      document.addEventListener("click", (e) => { if (!popPrem.contains(e.target) && e.target !== btnPrem) fecharPrem(); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !popPrem.hidden) { fecharPrem(); btnPrem.focus(); } });
+    }
+    const chipMult = document.getElementById("chip-multiplicador");
+    if (chipMult) chipMult.addEventListener("click", () => { fecharPrem(); ativarAba("configuracoes", "lei"); });
+    const chipDados = document.getElementById("chip-dados");
+    if (chipDados) chipDados.addEventListener("click", () => ativarAba("configuracoes", "dados"));
     let temaSalvo = true; // padrão: modo noturno; vale a escolha salva do analista
     try {
       const guardado = localStorage.getItem("raiox_tema_escuro");
@@ -522,15 +765,9 @@
     } catch (e) { temaSalvo = true; }
     aplicarTema(temaSalvo);
     iniciarEscala();
-    f.btnTema.addEventListener("click", () => aplicarTema(!document.body.classList.contains("tema-escuro")));
-    f.botao.addEventListener("click", () => abrirGaveta(f.gaveta.classList.contains("hidden")));
-    document.getElementById("btn-fechar-premissas").addEventListener("click", () => abrirGaveta(false));
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !f.gaveta.classList.contains("hidden")) abrirGaveta(false);
-    });
   }
 
-  // --- Terreno em foco: um lote, uma dupla ou uma trinca, o mesmo em todas as abas ---
+  // --- Terreno escolhido: um lote, uma dupla ou uma trinca, o mesmo em todas as abas ---
   // O Python descreve o foco (SQL, endereço, área, zona, CA, geometria); as abas reagem pelo
   // gancho aoMudarFoco(foco, origem) e carregam quando abertas.
   let foco = null;
@@ -539,16 +776,21 @@
 
   function textoFoco(f) {
     const frag = document.createDocumentFragment();
-    // Área, zona e CA antes do endereço: numa janela estreita (150%) quem é cortado é o endereço.
-    if (f.tipo !== "lote") frag.appendChild(el("span", "foco-tipo", f.tipo));
-    frag.appendChild(el("span", "foco-sql", f.sql));
-    frag.appendChild(el("span", "foco-meta", fmt.inteiro.format(f.area_m2) + " m² · " + f.zona + " · CA " + fmt.ca.format(f.ca) + " · " + f.endereco));
+    const lin1 = el("div", "nome");
+    if (f.tipo !== "lote") lin1.appendChild(el("span", "foco-tipo", f.tipo + " · "));
+    lin1.appendChild(el("span", "foco-end", f.endereco || "Sem endereço"));
+    frag.appendChild(lin1);
+
+    const lin2 = el("div", "info");
+    lin2.appendChild(el("span", "foco-sql", f.sql));
+    lin2.appendChild(document.createTextNode(" · " + fmt.inteiro.format(f.area_m2) + " m² · " + f.zona + " · CA " + fmt.ca.format(f.ca)));
+    frag.appendChild(lin2);
     return frag;
   }
 
   function desenharBarraFoco() {
     barra.caixa.classList.toggle("vazio", !foco);
-    for (const b of [barra.entorno, barra.raiox, barra.simular, barra.tirar]) b.disabled = !foco;
+    if (barra.tirar) barra.tirar.disabled = !foco;
     if (!foco) {
       barra.conteudo.replaceChildren(el("span", "foco-meta", "nenhum · escolha um lote em qualquer aba"));
       barra.conteudo.title = "";
@@ -559,6 +801,13 @@
   }
 
   function avisarAbas(origem) {
+    const chave = foco ? foco.ids.join("+") : null;
+    if (chave !== fluxo.chaveFoco) {
+      fluxo.chaveFoco = chave;
+      fluxo.terrenoAberto = Boolean(foco) && abaAtiva === "lote";
+      fluxo.simulou = false;
+    }
+    atualizarFluxo();
     for (const nome of abas.keys()) chamarGancho(nome, "aoMudarFoco", foco, origem);
   }
 
@@ -598,14 +847,11 @@
   }
 
   function iniciarBarraFoco() {
-    for (const [chave, id] of Object.entries({ caixa: "foco", conteudo: "foco-conteudo", entorno: "foco-entorno", raiox: "foco-raiox", simular: "foco-simular", tirar: "foco-tirar" })) {
+    for (const [chave, id] of Object.entries({ caixa: "foco", conteudo: "foco-conteudo", tirar: "foco-tirar" })) {
       barra[chave] = document.getElementById(id);
       if (!barra[chave]) throw new Error("elemento #" + id + " da barra do foco não existe na tela");
     }
-    const erroComum = (e) => mostrarErroComum("Terreno em foco: " + mensagemDeErro(e));
-    barra.entorno.addEventListener("click", () => { Promise.resolve(pedir("prospectar", "verEntornoDoFoco")).catch(erroComum); });
-    barra.raiox.addEventListener("click", () => ativarAba("lote"));
-    barra.simular.addEventListener("click", () => ativarAba("simulador"));
+    const erroComum = (e) => mostrarErroComum("Terreno escolhido: " + mensagemDeErro(e));
     barra.tirar.addEventListener("click", () => { limparFoco().catch(erroComum); });
     desenharBarraFoco();
   }
@@ -641,12 +887,15 @@
     const painelCamadas = ctx.$(prefixo + "-camadas-painel");
 
     const map = L.map(elMapa, { preferCanvas: true, zoomControl: false, attributionControl: false }).setView(CENTRO_SP, 12);
-    L.control.zoom({ position: "topright", zoomInTitle: "Aproximar", zoomOutTitle: "Afastar" }).addTo(map);
-    L.control.attribution({ position: "bottomright", prefix: false }).addTo(map);
+    const zoom = L.control.zoom({ position: "topright", zoomInTitle: "Aproximar", zoomOutTitle: "Afastar" }).addTo(map);
+    const creditos = L.control.attribution({ position: "bottomright", prefix: false }).addTo(map);
     const escala = L.control.scale({ position: "bottomleft", imperial: false, maxWidth: 110 }).addTo(map);
-    // Onde há pilha própria (Prospectar), a escala vai para dentro dela: legenda e escala empilham, sem cruzar.
+    // Onde a aba tem a grade do HUD (Prospectar), cada controle vai para o seu lugar nela: zoom ao lado de
+    // Camadas; escala e créditos embaixo da legenda. Assim nenhum canto do Leaflet disputa espaço com os painéis.
     const pilhaBL = document.getElementById(prefixo + "-legenda");
-    if (pilhaBL) pilhaBL.querySelector(".leg-escala").appendChild(escala.getContainer());
+    if (pilhaBL) pilhaBL.querySelector(".leg-escala").append(escala.getContainer(), creditos.getContainer());
+    const lugarZoom = document.getElementById(prefixo + "-zoom");
+    if (lugarZoom) lugarZoom.appendChild(zoom.getContainer());
     const satelite = L.tileLayer(ESRI_URL, { attribution: "Esri", maxZoom: 19 });
     let tilesCarregados = false;
     satelite.on("tileload", () => { tilesCarregados = true; elTiles.classList.add("hidden"); });
@@ -719,6 +968,7 @@
       if (zoom < ZOOM_MIN_CAMADAS) {
         for (const id of Array.from(vetoriais.keys())) remover(id);
         aviso(ligados.length ? "Aproxime o mapa para ver as camadas." : "");
+        atualizarLegenda();
         return;
       }
       aviso("");
@@ -741,14 +991,31 @@
           pane: "camadas",
           renderer: rendCamadas,
           interactive: id !== "lotes",
-          style: () => estilo,
+          style: id === "zoneamento" ? estiloZona : () => estilo,
           pointToLayer: (f, latlng) => id === "estacoes"
             ? L.circleMarker(latlng, { pane: "camadas", renderer: rendCamadas, radius: 6, color: "#ffffff", weight: 2, fillColor: "#0ea5e9", fillOpacity: 1 })
             : L.circleMarker(latlng, { pane: "camadas", renderer: rendCamadas, radius: 4, ...estilo }),
-          onEachFeature: (f, layer) => { if (id !== "lotes") layer.bindPopup(popup(f, id)); }
+          onEachFeature: (f, layer) => {
+            if (id === "lotes") return;
+            if (id === "zoneamento") {
+              const sigla = (f.properties && f.properties.cd_zoneamento_perimetro) || "sem sigla";
+              layer.bindTooltip(sigla + " · " + grupoDaZona(sigla).nome, { sticky: true, direction: "top" });
+            }
+            layer.bindPopup(popup(f, id));
+          }
         }).addTo(map);
         vetoriais.set(id, grupo);
       }
+      atualizarLegenda();
+    }
+
+    // Grupos de zona presentes no trecho do mapa carregado, na ordem da lista de grupos.
+    function gruposZonaNoMapa() {
+      const camada = vetoriais.get("zoneamento");
+      if (!camada) return [];
+      const vistos = new Set();
+      camada.eachLayer((l) => vistos.add(grupoDaZona(l.feature && l.feature.properties && l.feature.properties.cd_zoneamento_perimetro)));
+      return [...GRUPOS_ZONA, GRUPO_ZONA_OUTRAS].filter((g) => vistos.has(g));
     }
 
     map.on("moveend", ctx.proteger(() => {
@@ -780,6 +1047,16 @@
         linha.appendChild(cor);
         linha.appendChild(el("span", null, l.querySelector(".camada-rot").textContent));
         lista.appendChild(linha);
+        if (l.querySelector("input").dataset.layerId === "zoneamento") {
+          for (const g of gruposZonaNoMapa()) {
+            const sub = el("div", "leg-item leg-sub");
+            const corSub = el("i", "cor-camada");
+            corSub.style.background = g.cor;
+            sub.appendChild(corSub);
+            sub.appendChild(el("span", null, g.nome));
+            lista.appendChild(sub);
+          }
+        }
       }
       caixa.appendChild(lista);
     }
@@ -918,15 +1195,22 @@
   function medirSobreposicoesProspectar() {
     const raiz = document.getElementById("aba-prospectar");
     const alvos = [
-      ["ferramentas", ".ferr"], ["opções da ferramenta", ".ferr-opcoes"], ["botão Camadas", "#pr-btn-camadas"],
-      ["menu Camadas", "#pr-camadas-painel"], ["zoom", ".leaflet-control-zoom"], ["escala do mapa", "#pr-legenda .leg-escala"],
+      ["ferramentas", ".ferr"], ["opções da ferramenta", ".ferr-opcoes"], ["chips de camadas", "#pr-chips-camadas"], ["botão Camadas", "#pr-btn-camadas"],
+      ["menu Camadas", "#pr-camadas-painel"], ["zoom", ".leaflet-control-zoom"], ["escala do mapa", "#pr-legenda .leaflet-control-scale"],
       ["créditos", ".leaflet-control-attribution"], ["legenda", "#pr-legenda .leg-caixa"], ["dica", "#pr-dica"],
-      ["painel de busca", "#pr-painel-passos"], ["painel de detalhe", "#pr-painel-detalhe"], ["tabela", "#pr-painel-resultados"]
+      ["painel de busca", "#pr-painel-passos"], ["painel de detalhe", "#pr-painel-detalhe"], ["tabela", "#pr-painel-resultados"],
+      ["cartão da área", "#pr-cartao-area"]
+    ];
+    // Peças de fora da aba que também flutuam sobre o mapa: trilho, topo e as faixas de aviso.
+    const globais = [
+      ["trilho", "#rail"], ["caminho", "#caminho"], ["terreno escolhido", "#foco"], ["premissas", "#premissas-rapidas"],
+      ["aviso de dados velhos", "#faixa-atualizar"], ["aviso de versão nova", "#faixa-versao"],
+      ["faixa de download", "#faixa-download"], ["erro geral", "#comum-erro"]
     ];
     const caixas = [];
-    for (const [nome, sel] of alvos) {
-      const e = raiz.querySelector(sel);
-      if (!e || e.classList.contains("hidden")) continue;
+    for (const [nome, sel] of [...alvos, ...globais]) {
+      const e = raiz.querySelector(sel) || document.querySelector(sel);
+      if (!e || e.hidden || e.classList.contains("hidden")) continue;
       const b = e.getBoundingClientRect();
       if (b.width < 2 || b.height < 2) continue;
       caixas.push({ nome, l: b.left, t: b.top, r: b.right, b: b.bottom });
@@ -964,19 +1248,36 @@
     };
     const botaoRaio = raiz.querySelector('[data-ferramenta="raio"]');
     const botaoLote = raiz.querySelector('[data-ferramenta="lote"]');
+    const botaoIso = raiz.querySelector('[data-ferramenta="isocrona"]');
+    const infoIso = document.getElementById("pr-iso-info");
+    const textoIso = infoIso.textContent;
     const btnCamadas = document.getElementById("pr-btn-camadas");
     const menuCamadas = document.getElementById("pr-camadas-painel");
+    // bit 32: as duas faixas de aviso abertas (dados velhos + download), com texto longo: elas têm de
+    // empurrar a tela para baixo, não cobrir o topo nem os painéis (o caso que escapou até 08/12).
+    const faixaDados = document.getElementById("faixa-atualizar");
+    const textoDados = document.getElementById("faixa-atualizar-texto");
+    const faixaDown = document.getElementById("faixa-download");
+    const antes = { dadosOculta: faixaDados.hidden, dadosTexto: textoDados.textContent, downOculta: faixaDown.hidden, downTexto: faixaDown.textContent };
+    const avisosAbertos = (sim) => {
+      faixaDados.hidden = !sim; faixaDown.hidden = !sim;
+      textoDados.textContent = sim ? "125 de 761 blocos de dados do GeoSampa têm mais de 30 dias (o mais velho, 34). Quer atualizar?" : antes.dadosTexto;
+      faixaDown.textContent = sim ? "Baixando a cidade inteira: 312 de 761 blocos (41%)… o programa continua usável enquanto baixa." : antes.downTexto;
+    };
     const problemas = {};
     let combinacoes = 0;
     for (const escala of Array.from(selEscala.options).map((o) => o.value)) {
       selEscala.value = escala;
       selEscala.dispatchEvent(new Event("change"));
-      for (let m = 0; m < 16; m++) {
+      for (let m = 0; m < 64; m++) {
+        avisosAbertos(Boolean(m & 32));
         trocarPainel("pr-painel-passos", "pr-seta-passos", Boolean(m & 1));
         trocarPainel("pr-painel-detalhe", "pr-seta-detalhe", Boolean(m & 2));
         trocarPainel("pr-painel-resultados", "pr-seta-resultados", Boolean(m & 4));
         const extra = Boolean(m & 8); // ferramenta raio ligada + menu Camadas aberto
-        (extra ? botaoRaio : botaoLote).click();
+        // bit 16: ferramenta Isócrona, com a linha de resultado no tamanho máximo
+        infoIso.textContent = (m & 16) ? "15 min: 3,08 km² · 30 min: 12,35 km² · 1 h: 52,39 km² · de bicicleta, sem trânsito real · grande demais para prospectar (máx. 78 km²)" : textoIso;
+        ((m & 16) ? botaoIso : (extra ? botaoRaio : botaoLote)).click();
         if (menuCamadas.classList.contains("hidden") === extra) btnCamadas.click();
         await aguardarLayout();
         combinacoes += 1;
@@ -987,6 +1288,9 @@
       }
     }
     // volta ao estado inicial da tela
+    avisosAbertos(false);
+    faixaDados.hidden = antes.dadosOculta; faixaDown.hidden = antes.downOculta;
+    infoIso.textContent = textoIso;
     selEscala.value = "1"; selEscala.dispatchEvent(new Event("change"));
     trocarPainel("pr-painel-passos", "pr-seta-passos", false);
     trocarPainel("pr-painel-detalhe", "pr-seta-detalhe", true);
@@ -995,6 +1299,42 @@
     if (!menuCamadas.classList.contains("hidden")) btnCamadas.click();
     await aguardarLayout();
     return { combinacoes, problemas };
+  }
+
+  // Ligar cada camada do menu "Camadas" (uma por vez) não pode dar erro na aba, em nenhum estado da tela.
+  async function ligarTodasAsCamadas(estado) {
+    const resultado = {};
+    const falhas = [];
+    await chamarGancho("prospectar", "desenharTodosEm", -23.50, -46.42, 16);
+    for (const caixa of Array.from(document.querySelectorAll("#pr-camadas-ver input[data-layer-id]"))) {
+      caixa.checked = true;
+      caixa.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((ok) => setTimeout(ok, 700));
+      const faixa = document.querySelector("#aba-prospectar [data-erro-aba]:not(.hidden) .aba-erro-texto");
+      resultado[caixa.dataset.layerId] = faixa ? faixa.textContent : "ok";
+      if (faixa) {
+        falhas.push("ligar a camada '" + caixa.dataset.layerId + "' (" + estado + ") deu erro: " + faixa.textContent);
+        document.querySelector("#aba-prospectar .aba-erro-fechar").click();
+      }
+      caixa.checked = false;
+      caixa.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    return { resultado, falhas };
+  }
+
+  // P1: nenhum texto visível abaixo do mínimo (11 px; kbd, selo numérico do trilho e créditos do mapa ficam fora)
+  function textosPequenos(raiz) {
+    const achados = [];
+    const esc = Number(getComputedStyle(document.documentElement).getPropertyValue("--esc")) || 1;
+    (raiz || document.body).querySelectorAll("*").forEach((e) => {
+      if (!e.offsetWidth || e.closest("kbd, svg, .leaflet-control-attribution, #rail .n, .leaflet-tooltip, .leaflet-marker-icon")) return;
+      const proprio = Array.from(e.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim());
+      if (!proprio) return;
+      const px = parseFloat(getComputedStyle(e).fontSize);
+      // medido na escala de 100% (o autoteste chama com --esc = 1)
+      if (px < 11 - 0.01 && esc === 1) achados.push((e.className || e.tagName) + " «" + e.textContent.trim().slice(0, 24) + "» " + px + "px");
+    });
+    return achados;
   }
 
   async function autoteste() {
@@ -1015,8 +1355,8 @@
     // Contas com premissas de teste explícitas (não grava em disco): círculo de 1.500 m do 7238009.
     const teste = Object.assign({}, premissas, {
       preco_m2: 7000, ticket_unidade: null, fator_privativo: 0.7, retiradas: [], base_vgv: "referencia_ca",
-      acesso_via_estreita: false, vila: false, meta_vgv: 100000000, criterio_meta: "vgv", area_max_lote_m2: 50000,
-      limite_esconder_pct: 50, triagem_esconde: ["publica", "favela"], divisa_min_m: 20, mostrar_duplas: true, mostrar_trincas: true,
+      acesso_via_estreita: false, vila: false, rua_sem_saida: false, meta_vgv: 100000000, criterio_meta: "vgv", area_max_lote_m2: 50000,
+      limite_esconder_pct: 50, triagem_esconde: ["publica", "favela", "condominio"], divisa_min_m: 20, mostrar_duplas: true, mostrar_trincas: true,
       regime: "R2V_LIVRE", multiplicador_ehis_ehmp: false, limite_divergencia_area_pct: 5
     });
     const centro = await chamar("prospectar_escolher_centro", "7238009");
@@ -1044,6 +1384,9 @@
     const originais = premissas;
     premissas = Object.assign({}, teste, { raio_entorno_m: originais.raio_entorno_m });
     try {
+      const camadasIni = await ligarTodasAsCamadas("sem área e sem terreno em foco");
+      r.camadas_ligadas_inicio = camadasIni.resultado;
+      camadasIni.falhas.forEach(falha);
       // 1. Foco pelo clique no mapa (ferramenta L) sobre o 7238009, depois o círculo de 1.500 m.
       const ponto = await chamar("foco_definir", ["7238009"], premissas);
       if (!ponto.ok) throw new Error(ponto.erro);
@@ -1058,7 +1401,47 @@
       await chamarGancho("prospectar", "verEntornoDoFoco", 1500);
       const circ = chamarGancho("prospectar", "estadoTela");
       r.tela_circulo = { contagens: circ.contagens, area: circ.area, linhas: circ.linhas };
-      if (JSON.stringify(circ.contagens) !== JSON.stringify({ lotes: 15, duplas: 5, trincas: 0, escondidos: 5 })) falha("círculo de 1.500 m pela tela diferente de 15 · 5 · 0 · 5: " + JSON.stringify(circ.contagens));
+      if (JSON.stringify(circ.contagens) !== JSON.stringify({ lotes: 8, duplas: 5, trincas: 0, escondidos: 12 })) falha("círculo de 1.500 m pela tela diferente de 8 · 5 · 0 · 12 (condomínios escondidos desde 08/12): " + JSON.stringify(circ.contagens));
+      // B3: caminho sem ✓ falso. Com a área calculada e o terreno em foco, só Área está feita.
+      const feitos = () => window.RaioX.estadoFluxo().filter((p) => p.feito).map((p) => p.rotulo);
+      r.caminho_apos_area = feitos();
+      if (JSON.stringify(r.caminho_apos_area) !== JSON.stringify(["Área"])) falha("caminho com ✓ falso logo após calcular a área: " + JSON.stringify(r.caminho_apos_area));
+      // B1/B2/U7: vista Candidatos
+      ativarAba("prospectar", "candidatos");
+      await chamarGancho("prospectar", "enquadrar");
+      await aguardarLayout();
+      const selEsc = document.getElementById("sel-escala");
+      r.candidatos_altura_meta = {};
+      for (const esc of Array.from(selEsc.options).map((o) => o.value)) {
+        selEsc.value = esc; selEsc.dispatchEvent(new Event("change"));
+        await aguardarLayout();
+        const h = Math.round(document.getElementById("pr-painel-passos").getBoundingClientRect().height);
+        r.candidatos_altura_meta[esc] = h;
+        if (!(h > 300)) falha("Candidatos: painel Meta e Filtros com " + h + " px na escala " + esc + " (deveria passar de 300)");
+      }
+      selEsc.value = "1"; selEsc.dispatchEvent(new Event("change"));
+      await chamarGancho("prospectar", "enquadrar");
+      await aguardarLayout();
+      const fx = chamarGancho("prospectar", "faixaLivre");
+      r.candidatos_enquadramento = fx;
+      if (!fx || fx.area[0] < fx.livre[0] - 4 || fx.area[1] > fx.livre[1] + 4) falha("Candidatos: a área não ficou inteira na faixa livre do mapa: " + JSON.stringify(fx));
+      const cand = chamarGancho("prospectar", "estadoTela");
+      r.candidatos_colunas = cand.colunas;
+      if (cand.colunas.length !== 10) falha("Candidatos: deveriam ser 10 colunas padrão, são " + cand.colunas.length + " (" + cand.colunas.join(", ") + ")");
+      if (!(cand.estrelas > 0)) falha("Candidatos: as linhas não têm o ☆ de comparar");
+      const semSelo = cand.linhas_com_bloqueio.filter((k) => !cand.linhas_com_selo.includes(k));
+      r.candidatos_bloqueios = { com_bloqueio: cand.linhas_com_bloqueio.length, sem_selo: semSelo };
+      if (semSelo.length) falha("Candidatos: linha com bloqueio de uso e porte sem o selo ⚠: " + semSelo.join(", "));
+      if (!chamarGancho("prospectar", "clicarEstrelaPrimeira") || window.RaioX.comparar.lista().length !== 1) falha("Candidatos: o ☆ da linha não pôs o terreno na comparação");
+      window.RaioX.comparar.limpar();
+      r.caminho_apos_lista = feitos();
+      if (!r.caminho_apos_lista.includes("Candidatos")) falha("caminho: abrir a lista não marcou Candidatos ✓");
+      r.textos_pequenos_candidatos = textosPequenos(document.getElementById("aba-prospectar")).slice(0, 10);
+      if (r.textos_pequenos_candidatos.length) falha("texto menor que 11 px na vista Candidatos: " + r.textos_pequenos_candidatos.slice(0, 3).join("; "));
+      ativarAba("prospectar", "mapa");
+      await aguardarLayout();
+      const cartao = document.getElementById("pr-cartao-area");
+      if (!cartao || cartao.classList.contains("hidden")) falha("Mapa: o cartão da área não apareceu depois do círculo");
 
       // 2. Raio-X do lote: só o quarteirão do foco, travado; Simulador recebe o mesmo terreno.
       await ativarAba("lote");
@@ -1070,6 +1453,9 @@
       if (!lt.travado) falha("o mapa do Raio-X não ficou travado na quadra");
       if (!lt.texto.includes("R$ 296.310.000")) falha("o Raio-X não mostrou o VGV potencial de R$ 296.310.000");
       if (!lt.texto.includes("Área do desenho")) falha("o Raio-X não mostrou a área do desenho ao lado do cadastro");
+      r.caminho_apos_terreno = feitos();
+      if (!r.caminho_apos_terreno.includes("Terreno")) falha("caminho: abrir o Terreno não marcou Terreno ✓");
+      if (r.caminho_apos_terreno.includes("Simulador")) falha("caminho: Simulador ✓ sem ter simulado");
       await ativarAba("simulador");
       const sm1 = chamarGancho("simulador", "estadoTela");
       r.tela_simulador_foco = sm1.terreno;
@@ -1083,6 +1469,23 @@
       r.foco_dupla = foco ? { tipo: foco.tipo, ids: foco.ids } : null;
       if (!foco || foco.tipo !== "dupla") falha("a linha da dupla não pôs a dupla em foco");
       const idsDupla = foco ? foco.ids : [];
+      // Comparar: o ☆ do detalhe põe o terreno na comparação, o trilho habilita a aba e a página mostra o cartão.
+      const btnCmp = Array.from(document.querySelectorAll("#pr-detalhe button")).find((b) => b.textContent.includes("Comparar"));
+      if (!btnCmp) falha("o detalhe do candidato não tem o botão ☆ Comparar");
+      else {
+        btnCmp.click();
+        await proximoQuadro();
+        const itemTrilho = document.querySelector('#rail .aba-botao[data-aba="comparar"]');
+        r.comparar = { na_lista: window.RaioX.comparar.lista().length, trilho_habilitado: itemTrilho ? !itemTrilho.disabled : null };
+        if (window.RaioX.comparar.lista().length !== 1) falha("☆ Comparar não pôs o terreno na comparação");
+        if (!itemTrilho || itemTrilho.disabled) falha("o trilho não habilitou a aba Comparar");
+        await ativarAba("comparar");
+        await proximoQuadro();
+        r.comparar.cartoes = document.querySelectorAll("#cp-corpo .cp-card").length;
+        if (r.comparar.cartoes !== 1) falha("a aba Comparar não mostrou o cartão do terreno marcado");
+        window.RaioX.comparar.limpar();
+        await ativarAba("prospectar");
+      }
       await ativarAba("lote");
       const ltDupla = chamarGancho("lote", "estadoTela");
       r.tela_lote_dupla = { aberto: ltDupla.aberto, composicao: ltDupla.composicao };
@@ -1100,7 +1503,7 @@
       const mt = chamarGancho("prospectar", "estadoTela");
       r.tela_faixa_marechal = { contagens: mt.contagens, area: mt.area, resumo_passo: mt.resumo_area };
       if (!mt.area.includes("Marechal Tito") || !mt.area.includes("km²")) falha("a barra do mapa não diz a área usada e o tamanho");
-      if (JSON.stringify(mt.contagens) !== JSON.stringify({ lotes: 143, duplas: 51, trincas: 23, escondidos: 21 })) falha("faixa da Marechal Tito diferente de 143 · 51 · 23 · 21: " + JSON.stringify(mt.contagens));
+      if (JSON.stringify(mt.contagens) !== JSON.stringify({ lotes: 100, duplas: 40, trincas: 11, escondidos: 64 })) falha("faixa da Marechal Tito diferente de 100 · 40 · 11 · 64 (condomínios escondidos desde 08/12): " + JSON.stringify(mt.contagens));
       await chamarGancho("prospectar", "filtrar", "dupla");
       await chamarGancho("prospectar", "selecionarPrimeira", "dupla");
       await chamarGancho("prospectar", "filtrar", "todas");
@@ -1146,6 +1549,35 @@
       r.desenho_salvo = regs.ok && regs.regioes.some((x) => x.id === "autoteste-desenho");
       if (!r.desenho_salvo) falha("a área desenhada não foi salva como região");
       await chamar("prospectar_excluir_regiao", "autoteste-desenho");
+      // Isócrona [I] (offline): só confere o desenho quando o mapa de ruas já foi baixado neste PC.
+      await chamarGancho("prospectar", "teclar", "i");
+      const comI = chamarGancho("prospectar", "estadoTela");
+      r.ferramenta_i = { ferramenta: comI.ferramenta, cursor: comI.cursor };
+      if (comI.ferramenta !== "isocrona" || comI.cursor !== "crosshair") falha("a tecla I não ligou 'Isócrona' com cursor de mira");
+      const estIso = await chamar("isocronas_estado");
+      if (!estIso.ok || (estIso.modos || []).length !== 3) falha("isócronas: o estado não trouxe os 3 modos");
+      if (estIso.ok && estIso.pronta) {
+        const iso = await chamarGancho("prospectar", "isocronaEm", -23.5003, -46.4326, "a_pe", [15, 30, 60]);
+        r.isocrona = iso;
+        if (iso.feicoes.length !== 3 || !iso.desenhada) falha("isócrona: não desenhou as 3 áreas (15, 30 e 60 min)");
+        const km = Object.fromEntries(iso.feicoes.map((f) => [f.minutos, f.km2]));
+        if (!(km[60] > km[30] && km[30] > km[15] && km[15] > 0)) falha("isócrona: as áreas não crescem com o tempo: " + JSON.stringify(km));
+        if (!iso.pode_prospectar || !iso.tempos_prospectar.includes("15")) falha("isócrona: 'Prospectar nesta área' deveria aceitar os 15 min a pé");
+        await chamarGancho("prospectar", "prospectarIsocrona", 15);
+        const pi = chamarGancho("prospectar", "estadoTela");
+        r.isocrona_prospectada = { area: pi.area, contagens: pi.contagens };
+        if (!pi.area.includes("km²")) falha("isócrona: a barra do mapa não mostrou a área prospectada: " + pi.area);
+        const lim = chamarGancho("prospectar", "limparIsocrona");
+        if (lim.camada || lim.habilitado) falha("isócrona: o botão Limpar não tirou as áreas do mapa");
+        const car = await chamarGancho("prospectar", "isocronaEm", -23.5003, -46.4326, "carro", [60]);
+        if (car.pode_prospectar) falha("isócrona: 1 h de carro (cidade toda) não deveria poder prospectar");
+        chamarGancho("prospectar", "limparIsocrona");
+      } else {
+        r.isocrona = "pulado: mapa de ruas não baixado neste PC";
+      }
+      const camadasFim = await ligarTodasAsCamadas("com área e isócrona");
+      r.camadas_ligadas = camadasFim.resultado;
+      camadasFim.falhas.forEach(falha);
       await chamarGancho("prospectar", "teclar", "l");
       const comL = chamarGancho("prospectar", "estadoTela");
       if (comL.ferramenta !== "lote") falha("a tecla L não voltou para 'Escolher lote'");
@@ -1172,10 +1604,28 @@
       r.simulador = { terreno: sm.terreno, linhas_dre: sm.linhas_dre, exportar_habilitado: sm.exportar_habilitado, mensagem: sm.mensagem };
       if (!sm.terreno || !sm.terreno.zona || !(sm.terreno.area_liquida_m2 > 21000)) falha("simulador: o topo não mostrou o terreno do 7238009");
       if (!(sm.linhas_dre >= 7) || !sm.exportar_habilitado || !sm.resultado.replace(/\s/g, " ").includes("R$ 296.310.000")) falha("simulador: o resultado do 7238009 não apareceu com a DRE e o VGV de R$ 296.310.000");
+      r.caminho_apos_simular = window.RaioX.estadoFluxo().filter((p) => p.feito).map((p) => p.rotulo);
+      if (!r.caminho_apos_simular.includes("Simulador")) falha("caminho: simular não marcou Simulador ✓");
+      // U6: nenhum rótulo do Simulador cortado
+      const cortados = Array.from(document.querySelectorAll("#aba-simulador label, #aba-simulador .rotulo-texto")).filter((e) => e.offsetWidth && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim().slice(0, 30));
+      r.simulador_rotulos_cortados = cortados;
+      if (cortados.length) falha("simulador: rótulos cortados: " + cortados.slice(0, 4).join("; "));
     } catch (e) {
       falha("simulador pela tela: " + mensagemDeErro(e));
     } finally {
       premissas = originais;
+    }
+
+    // B4/U9: cada item do trilho, ao ser clicado, fica como o único selecionado
+    r.trilho = [];
+    for (const b of Array.from(document.querySelectorAll("#rail .aba-botao"))) {
+      if (b.disabled) continue;
+      b.click();
+      await proximoQuadro();
+      const sel = Array.from(document.querySelectorAll('#rail .aba-botao[aria-selected="true"]'));
+      const ok = sel.length === 1 && sel[0] === b;
+      r.trilho.push({ item: b.textContent.trim(), ok });
+      if (!ok) falha("trilho: ao abrir " + b.textContent.trim() + " ficaram selecionados " + sel.map((x) => x.textContent.trim()).join(", "));
     }
 
     // Rolagem horizontal de cada painel, aba por aba (só tabelas podem rolar de lado).
@@ -1203,6 +1653,7 @@
     const modo = await chamar("modo");
     const emAutoteste = Boolean(modo.ok && modo.autoteste);
     if (modo.ok && modo.instalado) aplicarModoInstalado();
+    try { ligarDownloadCidade(); } catch (e) { /* o download da cidade é opcional */ }
     const res = await chamar("ler_premissas");
     if (res.ok) {
       premissas = res.premissas;
@@ -1224,13 +1675,24 @@
     for (const nome of abas.keys()) chamarGancho(nome, "aoPonteProntas");
     if (premissas) for (const nome of abas.keys()) chamarGancho(nome, "aoMudarPremissas", "carga");
 
-    if (!emAutoteste) { avisoDadosAntigos(); avisoVersaoNova(); }
+    avisoVersaoNova();  // fora do programa empacotado não vai à rede: só mostra o número da versão
+    if (!emAutoteste) avisoDadosAntigos();
     if (emAutoteste) await autoteste();
   }
 
   window.addEventListener("error", (e) => mostrarErroComum("Erro inesperado na tela: " + (e.message || "desconhecido")));
 
+  // A tela começa abaixo da casca de cima (topo + avisos). A altura dela muda quando um aviso aparece ou some,
+  // ou quando a escala da interface muda; medida aqui, vira --alto-cima e todas as abas descem junto.
+  function acompanharCascaDeCima() {
+    const casca = document.getElementById("casca-cima");
+    const medir = () => document.documentElement.style.setProperty("--alto-cima", Math.ceil(casca.getBoundingClientRect().bottom + 8) + "px");
+    new ResizeObserver(medir).observe(casca);
+    medir();
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    acompanharCascaDeCima();
     try {
       iniciarPremissas();
       iniciarBarraFoco();
@@ -1248,7 +1710,35 @@
   window.RaioX = {
     instalado: false,
     el, fmt, COR, formatarSQL, parsearNumeroDigitado, mostrarMsg, esconderMsg, mensagemDeErro, carregandoLinha, listaOpcoes,
-    chamar, registrarAba, pedir, ativarAba, criarMapa, lerArquivoBase64,
+    chamar, registrarAba, pedir, ativarAba, criarMapa, lerArquivoBase64, aplicarTema,
+    definirFluxo(area, n, idArea) {
+      if (idArea !== undefined && idArea !== fluxo.idArea) { fluxo.idArea = idArea; fluxo.listaVista = abaAtiva === "prospectar" && vistaAtual === "candidatos"; }
+      fluxo.area = Boolean(area); fluxo.n = n || 0;
+      if (!fluxo.area) fluxo.listaVista = false;
+      atualizarFluxo();
+    },
+    marcarSimulado() { fluxo.simulou = true; atualizarFluxo(); },
+    estadoFluxo() {
+      return Array.from(document.querySelectorAll("#caminho .passo")).map((b) => ({ rotulo: b.textContent.replace(/^(✓|\d) /, ""), feito: b.dataset.feito === "1", atual: b.classList.contains("atual") }));
+    },
+    vista() { return vistaAtual; },
+    comparar: {
+      lista() { return Array.from(comparacao.values()); },
+      tem(chave) { return comparacao.has(chave); },
+      alternar(retrato) {
+        if (comparacao.has(retrato.chave)) comparacao.delete(retrato.chave); else comparacao.set(retrato.chave, retrato);
+        atualizarFluxo();
+        chamarGancho("comparar", "aoMudarLista");
+        return comparacao.has(retrato.chave);
+      },
+      remover(chave) { comparacao.delete(chave); atualizarFluxo(); chamarGancho("comparar", "aoMudarLista"); },
+      limpar() { comparacao.clear(); atualizarFluxo(); chamarGancho("comparar", "aoMudarLista"); }
+    },
+    definirSecao(nome) { secaoAtual = nome; atualizarFluxo(); },
+    abrirSecaoConfiguracoes(secao) {
+      ativarAba("configuracoes");
+      if (window.RaioX.abrirSecaoConfiguracoesAba) window.RaioX.abrirSecaoConfiguracoesAba(secao);
+    },
     premissas: {
       atuais() { return premissas ? Object.assign({}, premissas) : null; },
       alterar: alterarPremissas,

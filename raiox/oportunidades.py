@@ -20,6 +20,7 @@ from typing import Any, Callable
 
 import pandas as pd
 
+from raiox import atratividade
 from raiox import entorno as entorno_mod
 from raiox import uso
 from raiox.tipos import Candidato, Entorno, LoteAvaliado, LoteCadastro, Premissas
@@ -98,6 +99,9 @@ class Linha:
     bate_meta: bool
     uso_porte: tuple[str, ...]
     uso_porte_bloqueios: tuple[str, ...]
+    atratividade: int = 0
+    atratividade_resumo: str = ""
+    verticalizado_ou_condominio: bool = False
 
 
 @dataclass(frozen=True)
@@ -113,6 +117,7 @@ class Consulta:
     por_pagina: int = 100
     zona: str | None = None
     uso: str | None = None
+    esconder_verticalizados: bool = False
 
 
 # --- Formatação pt-BR ---
@@ -179,6 +184,13 @@ def _pct_meta(vgv: float, area_m2: float, premissas: Premissas) -> float:
 
 def _linha_lote(a: LoteAvaliado, premissas: Premissas) -> Linha:
     lote = a.cadastro
+    av = atratividade.avaliar(
+        pct_construido=a.pct_construido,
+        cd_condominios=[lote.cd_condominio],
+        usos=[lote.uso],
+        geometrias_wkt=[lote.geometria_wkt],
+        n_lotes=1,
+    )
     return Linha(
         chave=f"l{lote.cd_identificador}",
         tipo="lote",
@@ -201,6 +213,9 @@ def _linha_lote(a: LoteAvaliado, premissas: Premissas) -> Linha:
         bate_meta=a.bate_meta,
         uso_porte=a.uso_porte,
         uso_porte_bloqueios=_bloqueios(a.uso_porte),
+        atratividade=av.nota,
+        atratividade_resumo=av.resumo,
+        verticalizado_ou_condominio=av.verticalizado_ou_condominio,
     )
 
 
@@ -228,6 +243,18 @@ def _linha_composicao(
     com_estacao = [m for m in membros if m.dist_estacao_m is not None]
     perto = min(com_estacao, key=lambda m: m.dist_estacao_m or 0.0) if com_estacao else None
     construida = [m.cadastro.area_construida_m2 for m in membros]
+    pct_const = (
+        float(round(100.0 * sum(x or 0.0 for x in construida) / area))
+        if area > 0 and any(x is not None for x in construida)
+        else None
+    )
+    av = atratividade.avaliar(
+        pct_construido=pct_const,
+        cd_condominios=[m.cadastro.cd_condominio for m in membros],
+        usos=[m.cadastro.uso for m in membros],
+        geometrias_wkt=[m.cadastro.geometria_wkt for m in membros],
+        n_lotes=len(membros),
+    )
     frases = uso_porte_composicao(membros, premissas)
     return Linha(
         chave=f"c{indice}",
@@ -245,16 +272,15 @@ def _linha_composicao(
         uso=_unicos([m.cadastro.uso or "" for m in membros], " + "),
         estacao=perto.estacao if perto else None,
         dist_estacao_m=perto.dist_estacao_m if perto else None,
-        pct_construido=(
-            float(round(100.0 * sum(x or 0.0 for x in construida) / area))
-            if area > 0 and any(x is not None for x in construida)
-            else None
-        ),
+        pct_construido=pct_const,
         sinais=c.sinais,
         escondido_por=c.escondido_por,
         bate_meta=True,
         uso_porte=frases,
         uso_porte_bloqueios=_bloqueios(frases),
+        atratividade=av.nota,
+        atratividade_resumo=av.resumo,
+        verticalizado_ou_condominio=av.verticalizado_ou_condominio,
     )
 
 
@@ -276,6 +302,8 @@ def linhas(entorno: Entorno, premissas: Premissas, modo: str) -> list[Linha]:
 
 
 def _passa_filtro(linha: Linha, consulta: Consulta) -> bool:
+    if consulta.esconder_verticalizados and linha.verticalizado_ou_condominio:
+        return False
     if consulta.zona and consulta.zona not in linha.zonas.split(" | "):
         return False
     if consulta.uso and consulta.uso not in linha.uso.split(" + "):
@@ -299,6 +327,8 @@ _CHAVES_ORDEM: dict[str, Callable[[Linha], Any]] = {
     "area_computavel_m2": lambda l: l.area_computavel_m2,
     "unidades": lambda l: l.unidades,
     "vgv": lambda l: l.vgv,
+    "atratividade": lambda l: (l.atratividade, l.vgv),
+    "pct_meta": lambda l: l.pct_meta,
     "uso": lambda l: l.uso,
     "estacao": lambda l: l.estacao,
     "dist_estacao_m": lambda l: l.dist_estacao_m,

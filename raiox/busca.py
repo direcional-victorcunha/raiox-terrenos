@@ -1,4 +1,4 @@
-"""Normalização e busca de logradouros e lotes para o Raio-X de Terrenos SP."""
+"""Normalização e busca de logradouros e lotes para o Raio-X São Paulo Capital."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -13,7 +13,7 @@ from raiox.tipos import Candidatos, LoteCadastro, NaoEncontrado
 _PONTUACAO_TABELA = str.maketrans({c: " " for c in string.punctuation})
 
 # Dicionário de formas por extenso para abreviações oficiais do cadastro municipal.
-# Cada entrada reflete tokens confirmados em dados.logradouros_unicos() com seu respectivo número de ocorrências.
+# Cada entrada reflete tokens confirmados no cadastro de logradouros com seu respectivo número de ocorrências.
 ABREVIACOES: dict[str, str] = {
     # Tipos de logradouro
     "RUA": "R",  # 34.581 logradouros
@@ -136,119 +136,8 @@ def interpretar_sql(texto: str) -> tuple[str, str, str, str | None] | None:
     return None
 
 
-def _extrair_numero_e_logradouro(texto: str) -> tuple[str, str | None]:
-    """Separa o número da porta (último grupo de dígitos) e normaliza o logradouro."""
-    matches = list(re.finditer(r"\d+", texto))
-    if matches:
-        last_m = matches[-1]
-        numero = last_m.group()
-        prefixo = texto[: last_m.start()]
-    else:
-        numero = None
-        prefixo = texto
-
-    # Remover Nº, NO, N soltos antes do número
-    prefixo_limpo = re.sub(r"(?i)(?:\bN[º°O]?|\bNUMERO|\bNUM)\.?\s*$", "", prefixo.strip())
-    logradouro_norm = normalizar_logradouro(prefixo_limpo)
-
-    # Substituição por extenso -> abreviação oficial
-    # Tipos de logradouro são abreviados apenas na primeira posição para não
-    # descaracterizar nomes próprios no meio (ex.: 'Rua Parque do Carmo' ou 'Avenida Vila Ema').
-    tokens = logradouro_norm.split()
-    tokens_abrev: list[str] = []
-    for idx, tok in enumerate(tokens):
-        if idx == 0:
-            tokens_abrev.append(ABREVIACOES.get(tok, tok))
-        else:
-            if tok in TIPOS_LOGRADOURO:
-                tokens_abrev.append(tok)
-            else:
-                tokens_abrev.append(ABREVIACOES.get(tok, tok))
-    logradouro_final = " ".join(tokens_abrev)
-
-    return logradouro_final, numero
-
-
-def _lote_numero_mais_proximo(
-    lotes: list[LoteCadastro], numero_buscado: str
-) -> tuple[LoteCadastro | None, str | None]:
-    """Localiza o lote com numeração de porta mais próxima do número buscado."""
-    try:
-        alvo = int(numero_buscado)
-    except ValueError:
-        return None, None
-
-    melhor_lote: LoteCadastro | None = None
-    melhor_dist = float("inf")
-    melhor_num_str: str | None = None
-
-    for lote in lotes:
-        if not lote.numero_porta:
-            continue
-        tokens = re.findall(r"\d+", lote.numero_porta)
-        for tok in tokens:
-            try:
-                val = int(tok)
-            except ValueError:
-                continue
-            dist = abs(val - alvo)
-            if dist < melhor_dist:
-                melhor_dist = dist
-                melhor_lote = lote
-                melhor_num_str = tok
-            elif dist == melhor_dist and melhor_num_str is not None:
-                if val < int(melhor_num_str):
-                    melhor_lote = lote
-                    melhor_num_str = tok
-
-    return melhor_lote, melhor_num_str
-
-
-def _escolher_lote_representativo(
-    lotes: list[LoteCadastro], numero_buscado: str | None
-) -> LoteCadastro | None:
-    """Escolhe um lote representativo por logradouro (número mais próximo ou primeiro)."""
-    if not lotes:
-        return None
-    if numero_buscado is not None:
-        prox, _ = _lote_numero_mais_proximo(lotes, numero_buscado)
-        if prox is not None:
-            return prox
-    return lotes[0]
-
-
-def _ordenar_por_numero(lotes: list[LoteCadastro]) -> list[LoteCadastro]:
-    """Ordena lotes para apresentação de candidatos.
-
-    Primeiro os de número válido (> 0) em ordem crescente, um por número
-    (sem repetir o mesmo número de porta), depois os 'S/N' / 0.
-    """
-    validos_por_num: dict[int, LoteCadastro] = {}
-    sem_numero: list[LoteCadastro] = []
-
-    for lote in lotes:
-        nums = re.findall(r"\d+", lote.numero_porta or "")
-        if nums:
-            try:
-                n = int(nums[0])
-            except ValueError:
-                n = 0
-        else:
-            n = 0
-
-        if n > 0:
-            if n not in validos_por_num:
-                validos_por_num[n] = lote
-        else:
-            sem_numero.append(lote)
-
-    resultado = [validos_por_num[k] for k in sorted(validos_por_num.keys())]
-    resultado.extend(sem_numero)
-    return resultado
-
-
 def buscar(texto: str) -> Achado | Candidatos | NaoEncontrado:
-    """Busca um lote por SQL ou endereço livre."""
+    """Busca um lote por SQL (sem busca por endereço desde 06/11)."""
     t = texto.strip()
     if not t:
         return NaoEncontrado(texto=texto, motivo="Texto de busca vazio.")
@@ -294,87 +183,11 @@ def buscar(texto: str) -> Achado | Candidatos | NaoEncontrado:
             motivo="SQL não encontrado no cadastro de lotes (não encontrado na base não quer dizer que não existe).",
         )
 
-    # 2. Busca por endereço (o programa instalado não tem o cadastro da cidade inteira)
-    if dados.modo_instalado():
-        return NaoEncontrado(
-            texto=texto,
-            motivo=(
-                "Neste programa não há busca por endereço: marque o terreno no mapa, desenhe a área ou "
-                "solte um KMZ. O SQL só é achado em áreas que você já abriu."
-            ),
-        )
-    logradouro_proc, numero_buscado = _extrair_numero_e_logradouro(t)
-    if not logradouro_proc:
-        return NaoEncontrado(texto=texto, motivo="Logradouro não informado ou inválido.")
-
-    avisos_endereco: list[str] = []
-    lotes = dados.lotes_por_logradouro(logradouro_proc)
-
-    if not lotes:
-        matches = difflib.get_close_matches(
-            logradouro_proc, dados.logradouros_unicos(), n=5, cutoff=0.75
-        )
-        if not matches:
-            return NaoEncontrado(
-                texto=texto,
-                motivo=f"Logradouro '{logradouro_proc}' não encontrado no cadastro.",
-            )
-        if len(matches) > 1:
-            opcoes: list[LoteCadastro] = []
-            for cand in matches:
-                cand_lotes = dados.lotes_por_logradouro(cand)
-                rep = _escolher_lote_representativo(cand_lotes, numero_buscado)
-                if rep:
-                    opcoes.append(rep)
-            return Candidatos(
-                texto=texto,
-                opcoes=opcoes,
-                avisos=["Mais de um logradouro parecido; escolha um."],
-            )
-
-        logradouro_escolhido = matches[0]
-        avisos_endereco.append(f"Logradouro aproximado: usei {logradouro_escolhido}.")
-        lotes = dados.lotes_por_logradouro(logradouro_escolhido)
-        if not lotes:
-            return NaoEncontrado(
-                texto=texto,
-                motivo=f"Logradouro '{logradouro_escolhido}' não encontrado no cadastro.",
-            )
-
-    # Casos de número
-    if numero_buscado is None:
-        lotes_ord = _ordenar_por_numero(lotes)
-        return Candidatos(texto=texto, opcoes=lotes_ord[:10], avisos=avisos_endereco)
-
-    exatos = [
-        l
-        for l in lotes
-        if l.numero_porta and numero_buscado in re.findall(r"\d+", l.numero_porta)
-    ]
-    if len(exatos) == 1:
-        lote_cad = exatos[0]
-        if lote_cad.cd_condominio and lote_cad.cd_condominio != "00":
-            avisos_endereco.append("Lote de condomínio: a área é a do terreno inteiro do condomínio.")
-        return Achado(lote=lote_cad, avisos=avisos_endereco)
-    elif len(exatos) > 1:
-        avisos_cand = list(avisos_endereco)
-        setores = {l.setor for l in exatos}
-        if len(setores) > 1:
-            avisos_cand.append(
-                "Mais de um lote com este número em setores diferentes (logradouros homônimos); escolha um."
-            )
-        else:
-            avisos_cand.append("Mais de um lote encontrado para este número; escolha um.")
-        return Candidatos(texto=texto, opcoes=exatos, avisos=avisos_cand)
-    else:
-        lote_prox, n_cad = _lote_numero_mais_proximo(lotes, numero_buscado)
-        if lote_prox is None:
-            lotes_ord = _ordenar_por_numero(lotes)
-            return Candidatos(texto=texto, opcoes=lotes_ord[:10], avisos=avisos_endereco)
-
-        avisos_endereco.append(
-            f"Número aproximado: o cadastro tem {n_cad} (você buscou {numero_buscado})."
-        )
-        if lote_prox.cd_condominio and lote_prox.cd_condominio != "00":
-            avisos_endereco.append("Lote de condomínio: a área é a do terreno inteiro do condomínio.")
-        return Achado(lote=lote_prox, avisos=avisos_endereco)
+    # 2. Sem busca por endereço (decisão de 06/11: um modo só, igual ao programa instalado).
+    return NaoEncontrado(
+        texto=texto,
+        motivo=(
+            "Não há busca por endereço: marque o terreno no mapa, desenhe a área ou solte um KMZ. "
+            "O SQL só é achado em áreas que você já abriu."
+        ),
+    )

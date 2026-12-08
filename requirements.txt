@@ -5,3 +5,6 @@ openpyxl
 pywebview
 pytest
 pandas
+pyvalhalla>=3.9
+osmium
+cryptography

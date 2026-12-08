@@ -183,9 +183,9 @@ class AbaLote:
     # --- Ações ---
 
     def consultar(self, texto: str, p: Premissas) -> dict[str, Any]:
-        """Consulta um lote por SQL, endereço ou identificador cadastral."""
+        """Consulta um lote por SQL ou identificador cadastral."""
         if not isinstance(texto, str) or not texto.strip():
-            raise ErroUsuario("Digite um SQL ou endereço.")
+            raise ErroUsuario("Digite um SQL.")
         achado = raio_x.localizar(texto.strip())
         if isinstance(achado, Achado):
             return self._abrir(achado.lote, tuple(achado.avisos), p)

@@ -296,7 +296,7 @@ class AbaSimulador:
     def _exigir_terreno(self, acao: str) -> _Terreno:
         if self._terreno is None:
             raise ErroUsuario(
-                f"Escolha um terreno antes de {acao}: busque por SQL, endereço ou identificador, "
+                f"Escolha um terreno antes de {acao}: busque por SQL ou identificador, "
                 "ou use “Simular” no Raio-X do lote ou no detalhe do Prospectar."
             )
         return self._terreno
@@ -304,9 +304,9 @@ class AbaSimulador:
     # --- Ações ---
 
     def buscar(self, texto: str, p: Premissas) -> dict[str, Any]:
-        """Acha o terreno pela mesma busca do Raio-X (SQL, endereço ou identificador)."""
+        """Acha o terreno pela mesma busca do Raio-X (SQL ou identificador)."""
         if not isinstance(texto, str) or not texto.strip():
-            raise ErroUsuario("Digite um SQL, endereço ou identificador.")
+            raise ErroUsuario("Digite um SQL ou identificador.")
         achado = raio_x.localizar(texto.strip())
         if isinstance(achado, Achado):
             return self._abrir([achado.lote], tuple(achado.avisos), p)

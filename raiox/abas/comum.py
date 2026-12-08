@@ -27,10 +27,11 @@ import zipfile
 import shapely
 import webview
 
-from raiox import atualizacao_dados, atualizacao_programa, camadas, dados, kmz_entrada, oportunidades, zona
+from raiox import atualizacao_dados, atualizacao_programa, camadas, caminhos, dados, isocrona, kmz_entrada, oportunidades, zona
 from raiox.area_util import area_computavel
 from raiox.entorno import TRIAGEM
 from raiox.tipos import Premissas
+from raiox.versao import VERSAO
 
 MAX_LOTES_FOCO = 3  # lote, dupla ou trinca (o Prospectar não monta composições de 4)
 
@@ -55,6 +56,7 @@ CAMPOS_PREMISSAS: tuple[str, ...] = (
     "limite_esconder_pct",
     "acesso_via_estreita",
     "vila",
+    "rua_sem_saida",
     "ticket_unidade",
     "faixa_alta_tensao_m",
     "criterio_meta",
@@ -74,6 +76,7 @@ _BOOLEANOS = (
     "zem_ca4",
     "acesso_via_estreita",
     "vila",
+    "rua_sem_saida",
     "mostrar_duplas",
     "mostrar_trincas",
     "multiplicador_ehis_ehmp",
@@ -144,6 +147,8 @@ def premissas_de_dict(dados_entrada: Mapping[str, Any] | None) -> Premissas:
 
         if campo in _OPCIONAIS_POSITIVOS:
             kwargs[campo] = None if _vazio(v) else _positivo(campo, v)
+            if campo == "fator_privativo" and kwargs[campo] is not None and kwargs[campo] > 1:
+                raise ErroUsuario("O fator privativo deve ficar entre 0 e 1 (ex.: 0,70).")
 
         elif campo in _BOOLEANOS:
             if _vazio(v):
@@ -294,6 +299,8 @@ class Comum:
         self._trava_mapa = threading.Lock()
         self._foco: tuple[str, ...] | None = None
         self._download: dict[str, Any] = {}
+        self._versao_nova: dict[str, Any] = {}
+        self._trava_versao = threading.Lock()
         dados.definir_aviso_download(self._registrar_download)
 
     def set_window(self, window: webview.Window) -> None:
@@ -473,6 +480,34 @@ class Comum:
 
         return {"camadas": mapa.camadas_geojson(tuple(float(v) for v in bbox), list(ids), zoom)}
 
+    # --- Isócronas offline (Valhalla sobre as ruas do OpenStreetMap, montadas uma vez no PC) ---
+
+    def isocronas_estado(self) -> dict[str, Any]:
+        preparo = self._preparo.estado() if hasattr(self, "_preparo") else {"ativo": False}
+        return {
+            "modos": isocrona.modos(),
+            "tempos": list(isocrona.TEMPOS_PERMITIDOS),
+            **isocrona.resumo(caminhos.pasta_dados_padrao()),
+            "preparo": preparo,
+        }
+
+    def isocronas_preparar(self) -> dict[str, Any]:
+        if not hasattr(self, "_preparo"):
+            self._preparo = isocrona.Preparo()
+        self._preparo.iniciar(caminhos.pasta_dados_padrao())
+        return self.isocronas_estado()
+
+    def isocronas_parar(self) -> dict[str, Any]:
+        if hasattr(self, "_preparo"):
+            self._preparo.cancelar()
+        return self.isocronas_estado()
+
+    def isocronas_gerar(self, lon: Any, lat: Any, modo: Any, minutos: Any) -> dict[str, Any]:
+        try:
+            return isocrona.gerar(caminhos.pasta_dados_padrao(), lon, lat, modo, minutos)
+        except isocrona.ErroIsocrona as exc:
+            raise ErroUsuario(str(exc)) from exc
+
     def copiar_texto(self, texto: str) -> dict[str, Any]:
         """Copia o texto para a área de transferência do Windows (clip.exe, UTF-16-LE)."""
         if not isinstance(texto, str):
@@ -488,6 +523,39 @@ class Comum:
     def abrir_pasta_saida(self) -> dict[str, Any]:
         """Abre a pasta onde ficam as exportações no Explorer."""
         caminho = self.pasta_saida()
+        os.startfile(caminho)
+        return {"caminho": str(caminho)}
+
+    def exportacoes_listar(self) -> dict[str, Any]:
+        """Arquivos já gerados na pasta de saída (mais recentes primeiro), para a aba Exportações."""
+        pasta = self.pasta_saida()
+        itens = []
+        for arq in pasta.iterdir():
+            if not arq.is_file():
+                continue
+            st = arq.stat()
+            itens.append((st.st_mtime, arq, st.st_size))
+        itens.sort(key=lambda t: t[0], reverse=True)
+        return {
+            "pasta": str(pasta),
+            "arquivos": [
+                {
+                    "nome": arq.name,
+                    "tipo": arq.suffix.lstrip(".").upper() or "—",
+                    "tamanho_kb": round(tam / 1024, 1),
+                    "quando": datetime.datetime.fromtimestamp(m).isoformat(timespec="minutes"),
+                }
+                for m, arq, tam in itens[:80]
+            ],
+        }
+
+    def exportacoes_abrir(self, nome: str) -> dict[str, Any]:
+        """Abre um arquivo da pasta de saída no programa padrão do Windows (só nomes simples, sem caminho)."""
+        if not isinstance(nome, str) or not nome or Path(nome).name != nome:
+            raise ErroUsuario("Escolha um arquivo da lista.")
+        caminho = self.pasta_saida() / nome
+        if not caminho.is_file():
+            raise ErroUsuario(f"O arquivo “{nome}” não está mais na pasta de exportações.")
         os.startfile(caminho)
         return {"caminho": str(caminho)}
 
@@ -510,6 +578,26 @@ class Comum:
         ativo = bool(d) and time.time() - d["quando"] < 8.0
         return {"ativo": ativo, **({k: v for k, v in d.items() if k != "quando"} if ativo else {})}
 
+    # --- Cidade inteira (Premissas → Dados do GeoSampa) ---
+
+    def cidade_baixar(self) -> dict[str, Any]:
+        from raiox import cidade
+
+        if not hasattr(self, "_cidade"):
+            self._cidade = cidade.Download()
+        return self._cidade.iniciar(dados.pasta_dados(), ao_terminar=dados.limpar_caches)
+
+    def cidade_parar(self) -> dict[str, Any]:
+        return self._cidade.cancelar() if hasattr(self, "_cidade") else {"ativo": False}
+
+    def cidade_estado(self) -> dict[str, Any]:
+        from raiox import cidade
+
+        if hasattr(self, "_cidade") and self._cidade.estado().get("ativo"):
+            return self._cidade.estado()
+        fim = self._cidade.estado() if hasattr(self, "_cidade") else {}
+        return {**fim, "ativo": False, **cidade.resumo(dados.pasta_dados())}
+
     def dados_estado(self) -> dict[str, Any]:
         """Quantos quadrados baixados já passaram de 30 dias (para o aviso de atualização)."""
         if not dados.modo_instalado():
@@ -517,23 +605,56 @@ class Comum:
         return {"instalado": True, **atualizacao_dados.situacao(dados.pasta_dados())}
 
     def programa_verificar(self) -> dict[str, Any]:
-        """Há versão nova do programa no GitHub? (só no programa empacotado; falha de rede = não há)."""
+        """Há versão nova no GitHub? Se o carimbo confere, já começa a baixar em segundo plano.
+
+        Chamado quando a tela termina de carregar: também avisa o script de uma troca recente que a
+        versão nova abriu (senão ele voltaria para a anterior).
+        """
+        atualizacao_programa.marcar_que_abriu()
         info = atualizacao_programa.verificar()
-        return {"nova": info}
+        if info and info["confere"] and info["pode_trocar"]:
+            self._baixar_versao_nova(info)
+        return {"nova": info, "versao_atual": VERSAO}
+
+    def _baixar_versao_nova(self, info: dict[str, Any]) -> None:
+        with self._trava_versao:
+            if self._versao_nova.get("versao") == info["versao"] and self._versao_nova.get("fase") != "erro":
+                return
+            self._versao_nova = {"versao": info["versao"], "fase": "baixando", "pct": 0.0}
+
+        def progresso(p: float) -> None:
+            self._versao_nova["pct"] = round(p * 100, 1)
+
+        def tarefa() -> None:
+            try:
+                atualizacao_programa.baixar(info, progresso=progresso)
+                self._versao_nova.update(fase="pronta", pct=100.0)
+            except (OSError, ValueError, zipfile.BadZipFile) as e:
+                self._versao_nova.update(fase="erro", erro=str(e))
+
+        threading.Thread(target=tarefa, name="baixar-versao-nova", daemon=True).start()
+
+    def programa_estado(self) -> dict[str, Any]:
+        """Andamento do download da versão nova: {versao, fase: baixando|pronta|erro, pct, erro?}."""
+        return {"baixa": dict(self._versao_nova)}
 
     def programa_atualizar(self) -> dict[str, Any]:
-        """Baixa a versão nova, prepara a troca e fecha a janela; um script copia e reabre o programa."""
-        info = atualizacao_programa.verificar()
-        if info is None:
-            return {"trocando": False, "motivo": "Não há versão nova."}
-        if not info["pode_trocar"]:
-            return {"trocando": False, "motivo": "Sem permissão para trocar os arquivos aqui.", "pagina": info["pagina"]}
-        nova = atualizacao_programa.baixar(info)
+        """Troca agora pela versão já baixada: fecha a janela; um script copia, reabre e confere."""
+        nova = atualizacao_programa.pendente()
+        if nova is None:
+            return {"trocando": False, "motivo": "A versão nova ainda não terminou de baixar."}
         atualizacao_programa.iniciar_troca(atualizacao_programa.aplicar(nova))
         if self._window is not None:
             janela = self._window
             threading.Timer(0.5, janela.destroy).start()
-        return {"trocando": True, "versao": info["versao"]}
+        return {"trocando": True, "versao": nova.parent.name}
+
+    def programa_fechar(self) -> dict[str, Any]:
+        """Fecha o programa (tela de versão com erro de conta, botão "Fechar o programa")."""
+        if self._window is not None:
+            janela = self._window
+            threading.Timer(0.2, janela.destroy).start()
+        return {"fechando": True}
 
     def dados_atualizar(self) -> dict[str, Any]:
         """Baixa de novo, a pedido do usuário, o que passou de 30 dias."""

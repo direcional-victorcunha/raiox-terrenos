@@ -1,0 +1,441 @@
+/* ==========================================================================
+   Aba Simulador · Layout v3
+   Painéis flutuando sobre o mapa Leaflet
+   ========================================================================== */
+
+#aba-simulador {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+#aba-simulador .grade-sim {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--r);
+}
+
+/* O mapa ocupa toda a área de fundo da aba */
+#aba-simulador .mapa-painel {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  border: 0;
+  border-radius: 0;
+  background: radial-gradient(circle at 55% 55%, #2a3a2c 0, #1d2a20 40%, #162019 100%);
+}
+
+#aba-simulador #sm-mapa {
+  width: 100%;
+  height: 100%;
+}
+
+/* Painéis flutuantes sobre o mapa */
+#aba-simulador .painel.cartoes {
+  position: absolute;
+  top: calc(8px / var(--esc));
+  bottom: calc(8px / var(--esc));
+  z-index: 1050;
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--r);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .24);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 12px;
+}
+
+body.tema-escuro #aba-simulador .painel.cartoes {
+  background: rgba(22, 27, 31, 0.94);
+  border-color: #2c3438;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+
+/* Painel esquerdo (~560px) */
+#aba-simulador .sm-parametros {
+  left: calc(8px / var(--esc));
+  width: min(560px, calc(50vw - 16px));
+}
+
+/* Painel direito (~520px) */
+#aba-simulador .sm-resultado-painel {
+  right: calc(8px / var(--esc));
+  width: min(520px, calc(50vw - 16px));
+}
+
+/* Cabeçalhos dos painéis */
+.sm-cabecalho-painel {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: -10px -12px 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--linha);
+  font: 600 11px var(--f-titulo);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--tinta-2);
+  background: var(--papel);
+  flex: none;
+}
+
+body.tema-escuro .sm-cabecalho-painel {
+  background: rgba(17, 22, 26, 0.8);
+  border-bottom-color: #2c3438;
+}
+
+/* Seção de busca e terreno em foco no painel esquerdo */
+.sm-terreno-bloco {
+  margin-bottom: 10px;
+  flex: none;
+}
+
+.sm-terreno-bloco .bloco {
+  padding: 8px 10px;
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: var(--r);
+  margin-bottom: 8px;
+}
+
+body.tema-escuro .sm-terreno-bloco .bloco {
+  background: #192024;
+  border-color: #2c3438;
+}
+
+/* Formulário em grade de cartões lado a lado */
+#sm-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: start;
+}
+
+#sm-form .sm-grupo {
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: 8px;
+  padding: 10px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.tema-escuro #sm-form .sm-grupo {
+  background: #192024;
+  border-color: #2c3438;
+}
+
+#sm-form .sm-grupo legend {
+  font: 600 11px var(--f-titulo);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--tinta-2);
+  margin-bottom: 2px;
+}
+
+/* Grupo Alavancas ocupa a largura toda */
+#sm-form .sm-grupo-alavancas {
+  grid-column: 1 / -1;
+}
+
+/* Linha de 2 colunas dentro do grupo */
+.sm-linha2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.sm-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sm-campo label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--tinta-2);
+  min-width: 0;
+}
+
+.sm-campo label span.rotulo-texto {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Ícone de informação / dica / origem */
+.i {
+  cursor: help;
+  opacity: .7;
+  font-size: 11px;
+  font-style: normal;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 4px;
+  user-select: none;
+  flex: none;
+}
+
+.i:hover {
+  opacity: 1;
+}
+
+/* Destruir qualquer comportamento flutuante herdado de .dica no simulador */
+#aba-simulador .dica:not(.mapa-dica) {
+  position: static !important;
+  transform: none !important;
+  box-shadow: none !important;
+  background: none !important;
+  border: none !important;
+  padding: 0 !important;
+  display: inline !important;
+  cursor: help;
+  opacity: .7;
+}
+
+/* Chips de atalho para Fs */
+.sm-chips-fs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.sm-chips-fs .chip-atalho {
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--linha);
+  background: var(--superficie);
+  color: var(--tinta-2);
+  cursor: pointer;
+}
+
+body.tema-escuro .sm-chips-fs .chip-atalho {
+  background: #262d31;
+  border-color: #2c3438;
+}
+
+.sm-chips-fs .chip-atalho:hover {
+  border-color: var(--foco);
+  color: var(--foco);
+}
+
+/* Botões de ação do formulário (Simular / Valores iniciais) fixos no rodapé */
+#sm-form-acoes {
+  position: sticky;
+  bottom: -10px;
+  background: var(--superficie);
+  padding: 8px 0 2px;
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+  border-top: 1px solid var(--linha);
+  z-index: 10;
+  flex: none;
+}
+
+body.tema-escuro #sm-form-acoes {
+  background: rgba(22, 27, 31, 0.98);
+  border-color: #2c3438;
+}
+
+/* Saídas no cabeçalho do painel direito */
+.sm-saidas-topo {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sm-saidas-topo .bt {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+/* Mensagens de feedback das ações */
+#sm-acoes-msg {
+  margin: 0 0 8px;
+}
+
+/* Resíduo grande */
+.sm-residuo-bloco {
+  margin-bottom: 10px;
+}
+
+.sm-residuo-bloco h3 {
+  font: 600 11px var(--f-titulo);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--tinta-2);
+  margin: 0 0 2px;
+}
+
+.sm-residuo-valor {
+  font-size: 26px;
+  font-weight: 700;
+  font-family: var(--f-dado);
+  margin: 2px 0 4px;
+  color: var(--foco);
+}
+
+.sm-residuo-valor.neg {
+  color: var(--erro);
+}
+
+/* 3 Cartões de resumo (Limites de CA · Área construída · Outorga) */
+.sm-cards3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.sm-card {
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: 8px;
+  padding: 8px;
+  min-width: 0;
+}
+
+body.tema-escuro .sm-card {
+  background: #192024;
+  border-color: #2c3438;
+}
+
+.sm-card h3 {
+  font: 600 11px var(--f-titulo);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--tinta-2);
+  margin: 0 0 6px;
+  border-bottom: 1px solid var(--linha);
+  padding-bottom: 3px;
+}
+
+body.tema-escuro .sm-card h3 {
+  border-color: #2c3438;
+}
+
+.sm-kv {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 6px;
+  font-size: 11px;
+}
+
+.sm-kv span:nth-child(even) {
+  text-align: right;
+  font-family: var(--f-dado);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+/* DRE em tabela */
+.sm-dre-bloco {
+  margin: 10px 0;
+}
+
+.sm-dre-bloco h3 {
+  font: 600 11px var(--f-titulo);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--tinta-2);
+  margin: 0 0 6px;
+}
+
+.sm-dre {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 11.5px;
+}
+
+.sm-dre th {
+  text-align: left;
+  font: 600 11px var(--f-titulo);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--tinta-2);
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--linha);
+}
+
+.sm-dre td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--linha);
+  vertical-align: top;
+}
+
+.sm-dre td.n, .sm-dre th.n {
+  text-align: right;
+  font-family: var(--f-dado);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sm-dre td.detalhe-dre {
+  color: var(--tinta-2);
+  font-size: 11px;
+}
+
+.sm-dre tr.tot td {
+  font-weight: 600;
+  border-top: 2px solid var(--tinta);
+  background: rgba(240, 106, 40, 0.08);
+}
+
+body.tema-escuro .sm-dre tr.tot td {
+  border-top-color: var(--linha);
+  background: rgba(240, 106, 40, 0.15);
+}
+
+/* Alertas e Regras e fontes */
+.sm-alertas-bloco {
+  margin: 10px 0;
+}
+
+.sm-alertas-bloco h3 {
+  font: 600 11px var(--f-titulo);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--tinta-2);
+  margin: 0 0 4px;
+}
+
+#sm-fontes {
+  margin-top: 10px;
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: var(--r);
+  padding: 8px 10px;
+}
+
+body.tema-escuro #sm-fontes {
+  background: #192024;
+  border-color: #2c3438;
+}
+
+#sm-fontes summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 11px;
+}

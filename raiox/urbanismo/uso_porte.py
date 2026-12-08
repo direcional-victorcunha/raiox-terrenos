@@ -56,27 +56,30 @@ def validar_uso_porte(
                 "USO_NAO_PERMITIDO",
                 f"{sub} (Ac ≤ {area_computavel_m2:,.0f} m²) NÃO é permitido na zona {zona_base}.",
             )
-        min_via = 8 if sub in ("R2v-1", "R2v-2") else 10
-        if via_acesso_m <= min_via:
-            bloq("VIA_ESTREITA", f"{sub} exige via > {min_via}m.")
-        if not opcao_sem_vaga and zona_base in EIXO_ZONAS and via_acesso_m < 12:
+        # LPUOS Quadro 4A: R2v-1 ≥ 8 m; R2v-2, 3 e 4 ≥ 10 m; tolerância de 5%.
+        min_via = 8 if sub == "R2v-1" else 10
+        if via_acesso_m < min_via * 0.95:
+            bloq("VIA_ESTREITA", f"{sub} exige via ≥ {min_via} m (tolerância de 5%, LPUOS Quadro 4A).")
+        if not opcao_sem_vaga and zona_base in ("ZEU", "ZEUP") and via_acesso_m < 12:  # Lei 18.081 art. 74 II (nota j do Quadro 4A)
             bloq(
                 "VIA_ESTREITA_EIXO_VAGAS",
-                "Em eixos, R2V com vagas exige via de 12m (Art. 4A).",
+                "Em ZEU e ZEUP ativada, R2V com vagas exige via de 12 m (Quadro 4A, nota j; Lei 18.081, art. 74 II).",
             )
-        if "ZEIS" in zona_base and area_lote_m2 > 1000:
+        # Dec. 63.728/2024 art. 9º XIX "a" e XX: > 1.000 m² (ZEIS-3: > 500 m²) exige EZEIS.
+        lim_ezeis = 500 if zona_base == "ZEIS-3" else 1000
+        if "ZEIS" in zona_base and area_lote_m2 > lim_ezeis:
             bloq(
                 "ZEIS_EXIGE_EZEIS",
-                "Lotes > 1.000m² em ZEIS exigem EZEIS (bloqueia R2V livre).",
+                f"Lotes > {lim_ezeis:,} m² em {zona_base} exigem EZEIS (bloqueia R2V livre; Dec. 63.728, art. 9º).".replace(",", "."),
             )
     elif regime == "EHIS":
         if "ZCOR-1" in zona_base:
             bloq("USO_NAO_PERMITIDO", "EHIS não é permitido em ZCOR-1.")
-        if via_acesso_m < 8:
-            bloq("VIA_ESTREITA", "EHIS exige via >= 8m.")
+        if via_acesso_m < 8 * 0.90:  # Dec. 63.728 art. 9º IV: ≥ 8 m, tolerância de 10%
+            bloq("VIA_ESTREITA", "EHIS exige via ≥ 8 m (tolerância de 10%, Dec. 63.728, art. 9º IV).")
     elif regime == "EHMP":
         if zona_base in ("ZPR", "ZER-1", "ZER-2", "ZCOR-1"):
             bloq("USO_NAO_PERMITIDO", f"EHMP não permitido em {zona_base}.")
-        if via_acesso_m < 8:
-            bloq("VIA_ESTREITA", "EHMP exige via >= 8m.")
+        if via_acesso_m < 8 * 0.90:  # Dec. 63.728 art. 9º IV: ≥ 8 m, tolerância de 10%
+            bloq("VIA_ESTREITA", "EHMP exige via ≥ 8 m (tolerância de 10%, Dec. 63.728, art. 9º IV).")
     return al

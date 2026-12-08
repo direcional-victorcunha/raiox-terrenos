@@ -1,4 +1,4 @@
-"""Motor do simulador financeiro e urbanístico do Raio-X de Terrenos SP.
+"""Motor do simulador financeiro e urbanístico do Raio-X São Paulo Capital.
 
 Integração dos motores urbanístico (ca_engine, uso_porte) e financeiro (DRE,
 resíduo do terreno, outorga onerosa, descontos e margens).
@@ -151,6 +151,8 @@ def simular(entrada: EntradaSimulador) -> ResultadoSimulador:
 
     if entrada.margem_lucro_desejada < 0:
         raise ValueError("Margem de lucro desejada não pode ser negativa.")
+    if entrada.margem_lucro_desejada >= 1:
+        raise ValueError("Margem de lucro desejada deve ser menor que 100% do VGV.")
 
     if entrada.area_construida_existente_m2 < 0:
         raise ValueError("Área construída existente não pode ser negativa.")
@@ -337,6 +339,7 @@ def simular(entrada: EntradaSimulador) -> ResultadoSimulador:
     area_priv_total = entrada.area_privativa_media_m2 * n_unidades
     if entrada.opcao_sem_vaga:
         nc_ord = area_comp_total * 0.10
+        regra_nc = "10% da computável, opção sem vaga"
     elif zona_efetiva and (zona_efetiva in EIXO_ZONAS):
         g = garagem_nc_max(
             zona_efetiva,
@@ -344,10 +347,20 @@ def simular(entrada: EntradaSimulador) -> ResultadoSimulador:
             area_priv_total,
         )
         nc_ord = float(g.get("area_nc_max", 0.0))
+        regra_nc = "garagem máxima em zona de eixo"
     else:
         nc_ord = 32.0 * float(n_unidades)
+        regra_nc = f"32 m² de garagem × {n_unidades} unidades"
 
-    area_total_construida = area_comp_total + nc_ord
+    # Cota de solidariedade (Dec. 63.728 art. 18 VII): HIS de 10% da computável, não computável.
+    # Entra na obra; a receita dessa HIS não entra no VGV (preço de HIS a definir).
+    his_cota_m2 = area_comp_total * 0.10 if entrada.cota_solidariedade else 0.0
+    if his_cota_m2:
+        regra_nc += f"; + {_fmt_num(his_cota_m2, 2)} m² de HIS da cota de solidariedade"
+    area_total_construida = area_comp_total + nc_ord + his_cota_m2
+    area_liquida = entrada.area_liquida_m2
+    excedente_m2 = max(0.0, area_comp_total - area_liquida * ca_basico)
+    fs_txt = fs_usado
     _, alertas_areas = checar_areas(area_comp_total, nc_ord)
 
     # 12. Consolidação dos Alertas e Bloqueios
@@ -401,19 +414,33 @@ def simular(entrada: EntradaSimulador) -> ResultadoSimulador:
             rubrica="Receita Bruta (VGV)",
             valor=vgv_total,
             percentual_vgv=100.0,
-            detalhe=f"{_fmt_num(area_comp_total, 2)} m² computáveis a {_fmt_reais(entrada.preco_m2)}/m²",
+            detalhe=(
+                f"{_fmt_num(area_liquida, 2)} m² de terreno × CA {_fmt_num(ca_alvo, 2)} = "
+                f"{_fmt_num(area_comp_total, 2)} m² computáveis × {_fmt_reais(entrada.preco_m2)}/m² "
+                f"(preço das Premissas, sobre a área computável; o fator privativo não entra)"
+            ),
         ),
         LinhaDRE(
             rubrica="Custo de Obra",
             valor=custo_obra,
             percentual_vgv=_pct(custo_obra),
-            detalhe=f"{_fmt_num(area_total_construida, 2)} m² totais a {_fmt_reais(entrada.custo_obra_m2)}/m²",
+            detalhe=(
+                f"({_fmt_num(area_comp_total, 2)} m² computáveis + {_fmt_num(nc_ord, 2)} m² não computáveis "
+                f"[{regra_nc}]) = {_fmt_num(area_total_construida, 2)} m² × {_fmt_reais(entrada.custo_obra_m2)}/m²"
+            ),
         ),
         LinhaDRE(
             rubrica="Outorga Onerosa Líquida",
             valor=outorga_liquida,
             percentual_vgv=_pct(outorga_liquida),
-            detalhe=f"Bruta {_fmt_reais(outorga_bruta)} - Descontos {_fmt_reais(descontos_total)}",
+            detalhe=(
+                f"{_fmt_num(excedente_m2, 2)} m² acima do CA básico {_fmt_num(ca_basico, 2)} "
+                f"({_fmt_num(area_comp_total, 2)} − {_fmt_num(area_liquida, 2)} × {_fmt_num(ca_basico, 2)}) × "
+                f"{_fmt_reais(c_medio)}/m² [fórmula do PDE: (terreno ÷ computável = "
+                f"{_fmt_num(area_liquida / area_comp_total, 2)}) × V {_fmt_reais(entrada.v_reais)} × "
+                f"Fp {_fmt_num(entrada.fp, 2)} × Fs {_fmt_num(fs_txt, 2)}] = bruta {_fmt_reais(outorga_bruta)} − "
+                f"descontos {_fmt_reais(descontos_total)}"
+            ),
         ),
         LinhaDRE(
             rubrica="Custo de Demolição",
@@ -425,7 +452,7 @@ def simular(entrada: EntradaSimulador) -> ResultadoSimulador:
             rubrica="Impostos",
             valor=0.0,
             percentual_vgv=0.0,
-            detalhe="Modelo simplificado (impostos inclusos na margem líquida)",
+            detalhe="Não calculado: o modelo considera os impostos dentro da margem de lucro",
         ),
     ]
 
@@ -457,9 +484,46 @@ def simular(entrada: EntradaSimulador) -> ResultadoSimulador:
             rubrica="Resíduo do Terreno",
             valor=residuo_terreno,
             percentual_vgv=_pct(residuo_terreno),
-            detalhe="Capacidade máxima de pagamento pelo terreno considerando margem desejada",
+            detalhe=(
+                "VGV − obra − outorga − demolição − lucro desejado = quanto o projeto pode pagar pelo terreno"
+            ),
         )
     )
+
+    # Lei prevista, fora da conta: avisos para o usuário decidir.
+    if regime_str == "EHMP" and area_comp_total > 20000 and not entrada.cota_solidariedade:
+        alertas_finais.append(
+            "[ATENCAO] (COTA_OBRIGATORIA): EHMP acima de 20.000 m² computáveis exige cota de solidariedade "
+            "(Dec. 63.728, art. 13 XV). Ligue a cota para incluir a HIS de 10% na obra."
+        )
+    if entrada.cota_solidariedade:
+        alertas_finais.append(
+            f"[INFO] (COTA_HIS): cota de solidariedade = {_fmt_num(his_cota_m2, 2)} m² de HIS (10% da computável, "
+            "não computável) somados à obra; a venda dessa HIS não entra no VGV."
+        )
+    if regime_str == "R2V_LIVRE" and entrada.area_privativa_media_m2 > 70 and ca_max_zona > 0 and n_unidades:
+        q = area_comp_total / (ca_max_zona * n_unidades)
+        if q > 20:
+            fs_sug = min(2.0, 1.0 + (q - 20.0) / 10.0)
+            alertas_finais.append(
+                f"[INFO] (FS_COTA_PARTE): unidades > 70 m² com cota-parte Q = {_fmt_num(q, 1)} (> 20): o Fs pode subir "
+                f"para {_fmt_num(fs_sug, 2)} (Dec. 63.504, arts. 4º e 5º; confira o limite de Q do Quadro 3 da zona)."
+            )
+    if "ZEIS" in (entrada.zona_base or "") and regime_str in ("EHIS", "EHMP"):
+        lim = 500 if entrada.zona_base == "ZEIS-3" else 1000
+        if entrada.area_liquida_m2 > lim:
+            alertas_finais.append(
+                f"[INFO] (EZEIS_PERCENTUAIS): lote > {_fmt_num(lim, 0)} m² em {entrada.zona_base} é EZEIS: há % mínimos de "
+                "HIS-1/HIS-2 (Dec. 63.728, art. 9º XIX 'a' e Quadro 3) que o motor ainda não confere."
+            )
+    if n_unidades and area_comp_total / n_unidades < 20:
+        alertas_finais.append(
+            f"Unidades muito pequenas: {_fmt_num(area_comp_total / n_unidades, 1)} m² computáveis por unidade."
+        )
+    if residuo_terreno < 0:
+        alertas_finais.append(
+            "Resíduo negativo: com estes custos e esta margem, o projeto não paga nenhum valor pelo terreno."
+        )
 
     return ResultadoSimulador(
         zona_base=entrada.zona_base,

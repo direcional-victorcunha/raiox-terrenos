@@ -23,6 +23,7 @@ import pyarrow.parquet as pq
 import shapely
 import shapely.geometry
 
+from raiox import rede_geosampa
 from raiox.lotes_wfs import LADO_M, PAUSA_S, TENTATIVAS, WFS, quadrados_do_bbox  # noqa: F401
 
 PAUSA_CAMADA_S = 0.3  # entre quadrados de camadas (pedidos curtos, de camadas diferentes)
@@ -66,12 +67,16 @@ def _buscar(camada: str, bbox_m: tuple[float, float, float, float]) -> list[dict
     url = WFS + "?" + urllib.parse.urlencode(params)
     ultimo: Exception | None = None
     for tentativa in range(TENTATIVAS):
+        rede_geosampa.permitir()
         try:
             with urllib.request.urlopen(url, timeout=180) as resp:
                 corpo = resp.read()
         except urllib.error.HTTPError as exc:
             if exc.code in (400, 404):  # o GeoServer responde 400 a um nome de camada que não existe
                 raise CamadaNaoExiste(f"O GeoSampa não tem a camada '{camada}'.") from exc
+            if exc.code in (403, 429):  # bloqueio ou excesso de pedidos: para de insistir
+                rede_geosampa.registrar_bloqueio()
+                raise ConnectionError(rede_geosampa.mensagem_bloqueio()) from exc
             ultimo = exc
             time.sleep(PAUSA_S * (tentativa + 1))
             continue
@@ -79,8 +84,9 @@ def _buscar(camada: str, bbox_m: tuple[float, float, float, float]) -> list[dict
             ultimo = exc
             time.sleep(PAUSA_S * (tentativa + 1))
             continue
-        if b"Bloqueada" in corpo or b"rejeitada" in corpo:  # firewall da prefeitura barrando esta camada
-            raise CamadaNaoExiste(f"O GeoSampa está bloqueando o acesso à camada '{camada}' neste momento.")
+        if b"Bloqueada" in corpo or b"rejeitada" in corpo:  # firewall da prefeitura barrando este computador
+            rede_geosampa.registrar_bloqueio()
+            raise ConnectionError(rede_geosampa.mensagem_bloqueio())
         try:
             return json.loads(corpo)["features"]
         except (ValueError, KeyError) as exc:

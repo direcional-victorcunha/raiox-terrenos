@@ -2,329 +2,352 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <title>Raio-X de Terrenos SP</title>
+  <title>Raio-X São Paulo Capital</title>
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="app.css?v=20261124">
+  <link rel="stylesheet" href="abas/simulador.css">
+  <link rel="stylesheet" href="abas/lote.css">
+  <link rel="stylesheet" href="sistema.css">
 </head>
 <body>
-  <!-- Faixas de dados baixados do GeoSampa (programa instalado) -->
-  <div id="faixa-download" class="faixa-dados faixa-download" role="status" aria-live="polite" hidden></div>
-  <div id="faixa-versao" class="faixa-dados faixa-atualizar" hidden>
-    <span id="faixa-versao-texto"></span>
-    <button id="faixa-versao-sim" class="bt" type="button">Atualizar agora</button>
-    <button id="faixa-versao-depois" class="bt" type="button">Depois</button>
-  </div>
-  <div id="faixa-atualizar" class="faixa-dados faixa-atualizar" hidden>
-    <span id="faixa-atualizar-texto"></span>
-    <button id="faixa-atualizar-sim" class="bt" type="button">Atualizar agora</button>
-    <button id="faixa-atualizar-depois" class="bt" type="button">Depois</button>
-  </div>
-  <!-- TOPO: abas + terreno em foco (compartilhado) + premissas -->
-  <header class="topo">
-    <span class="marca">Raio-X de Terrenos SP</span>
-    <nav class="abas-barra" role="tablist" aria-label="Abas">
-      <button class="aba-botao" type="button" role="tab" data-aba="prospectar" aria-selected="true">Prospectar</button>
-      <button class="aba-botao" type="button" role="tab" data-aba="lote" aria-selected="false">Raio-X do lote</button>
-      <button class="aba-botao" type="button" role="tab" data-aba="simulador" aria-selected="false">Simulador</button>
-    </nav>
-    <div id="foco" class="foco vazio" role="status" aria-live="polite">
-      <span class="foco-rot">Terreno em foco</span>
-      <span id="foco-conteudo" class="foco-conteudo"><span class="foco-meta">nenhum · escolha um lote em qualquer aba</span></span>
-      <span class="foco-acoes">
-        <button id="foco-entorno" class="bt" type="button" disabled title="Círculo em volta do terreno em foco, na aba Prospectar">Ver entorno</button>
-        <button id="foco-raiox" class="bt" type="button" disabled>Raio-X</button>
-        <button id="foco-simular" class="bt" type="button" disabled>Simular</button>
-        <button id="foco-tirar" class="bt bt-icone" type="button" disabled aria-label="Tirar do foco" title="Tirar do foco">×</button>
-      </span>
+  <!-- TRILHO: navegação à esquerda (ícone + nome); a barrinha separa os grupos -->
+  <nav id="rail" class="vidro" aria-label="Seções do programa">
+    <div class="marca" title="Raio-X São Paulo Capital">
+      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M16 2C9.4 2 4 7.2 4 13.6 4 22.3 16 30 16 30s12-7.7 12-16.4C28 7.2 22.6 2 16 2z" fill="#f06a28"/>
+        <rect x="10" y="8" width="12" height="12" rx="1.5" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="3 2"/>
+        <line x1="8" y1="14" x2="24" y2="14" stroke="#35c2d6" stroke-width="2"/>
+      </svg>
     </div>
-    <div id="premissas-rapidas" class="premissas-rapidas" aria-label="Premissas rápidas">
-      <label class="pr-rap-item">Regime
-        <select id="rap-regime" aria-label="Regime rápido">
-          <option value="R2V_LIVRE">R2V livre</option>
-          <option value="EHMP">EHMP</option>
-          <option value="EHIS">EHIS</option>
-        </select>
-      </label>
-      <label class="pr-rap-item">R$/m²
-        <input id="rap-preco" type="text" inputmode="decimal" placeholder="7.000" aria-label="Preço por m² rápido">
-      </label>
-      <label class="pr-rap-item">Meta (R$ mi)
-        <input id="rap-meta" type="text" inputmode="decimal" placeholder="100" aria-label="Meta de VGV em milhões">
-      </label>
+    <div class="abas-barra" role="tablist" aria-label="Abas" aria-orientation="vertical">
+      <button class="aba-botao" type="button" role="tab" data-aba="prospectar" aria-selected="true" title="Mapa: definir a área e achar oportunidades"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5l5.5-2 7 2 5.5-2v13l-5.5 2-7-2-5.5 2z"/><path d="M8.5 4.5v13M15.5 6.5v13"/></svg><span>Mapa</span></button>
+      <button class="aba-botao" type="button" role="tab" data-aba="prospectar" data-vista="candidatos" aria-selected="false" disabled title="Defina uma área no Mapa primeiro"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6.5h11M9.5 12h11M9.5 17.5h11"/><path d="M3.5 6.5l1.3 1.3 2.2-2.6M3.5 12l1.3 1.3 2.2-2.6M3.5 17.5l1.3 1.3 2.2-2.6"/></svg><span>Candidatos</span><span class="n" hidden></span></button>
+      <button class="aba-botao" type="button" role="tab" data-aba="comparar" disabled aria-selected="false" title="Comparar os terrenos que você marcou com ☆"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="7.5" height="14" rx="2"/><rect x="13.5" y="5" width="7.5" height="14" rx="2"/><path d="M10.5 12h3M12 10.5L13.5 12 12 13.5"/></svg><span>Comparar</span><span class="n" hidden></span></button>
+      <button class="aba-botao" type="button" role="tab" data-aba="lote" aria-selected="false" title="Terreno: o Raio-X do lote escolhido"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l8-4 6 5-2 9H7z"/><circle cx="5" cy="9" r="1.2" fill="currentColor"/><circle cx="13" cy="5" r="1.2" fill="currentColor"/><circle cx="19" cy="10" r="1.2" fill="currentColor"/><circle cx="17" cy="19" r="1.2" fill="currentColor"/><circle cx="7" cy="19" r="1.2" fill="currentColor"/></svg><span>Terreno</span></button>
+      <button class="aba-botao" type="button" role="tab" data-aba="simulador" aria-selected="false" title="Simulador de viabilidade"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2.5"/><rect x="8" y="6" width="8" height="3.5" rx="1"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg><span>Simulador</span></button>
+      <span class="rail-espaco"></span>
+      <span class="rail-sep" role="separator" aria-label="Guardados"></span>
+      <button class="aba-botao" type="button" role="tab" data-aba="regioes" aria-selected="false" title="Regiões salvas: áreas que você guardou"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12a1 1 0 011 1V21l-7-4-7 4V4.5a1 1 0 011-1z"/><path d="M9 9l3-1.5 3 2-1 3.5H9.5z"/></svg><span>Regiões</span></button>
+      <button class="aba-botao" type="button" role="tab" data-aba="exportacoes" aria-selected="false" title="Arquivos gerados: Excel, KMZ, CSV"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M4 14v4.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V14"/></svg><span>Exportações</span></button>
+      <span class="rail-sep" role="separator" aria-label="Sistema"></span>
+      <button class="aba-botao" type="button" role="tab" data-aba="configuracoes" data-secao="dados" aria-selected="false" title="Dados baixados do GeoSampa e mapa de ruas"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 01-.6-8.96A6 6 0 0118 10.5 3.75 3.75 0 0117.5 18"/><path d="M12 11.5V20M8.8 17l3.2 3 3.2-3"/></svg><span>Dados</span></button>
+      <button class="aba-botao" type="button" role="tab" data-aba="configuracoes" data-secao="lei" aria-selected="false" title="Regras e fontes: a lei por trás de cada conta"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M7 20h10M5 7h14"/><path d="M5 7l-2.5 6a3 3 0 005 0zM19 7l-2.5 6a3 3 0 005 0z"/></svg><span>Regras</span></button>
+      <button class="aba-botao" type="button" role="tab" data-aba="configuracoes" data-secao="negocio" aria-selected="false" title="Ajustes, dados e legislação"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h13M21 12h-.01"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/><circle cx="19" cy="12" r="2"/></svg><span>Ajustes</span></button>
     </div>
-    <label class="escala" title="Tamanho dos textos e painéis (o mapa não muda)">Tamanho
-      <select id="sel-escala" aria-label="Tamanho da interface">
-        <option value="0.85">Pequeno · 85%</option>
-        <option value="0.95">Compacto · 95%</option>
-        <option value="1">Normal · 100%</option>
-        <option value="1.1">Confortável · 110%</option>
-        <option value="1.25">Grande · 125%</option>
-        <option value="1.4">Muito grande · 140%</option>
-      </select>
-    </label>
-    <button id="btn-tema" class="bt bt-icone" type="button" aria-pressed="false" title="Alternar modo claro / escuro">🌙</button>
-    <button id="btn-premissas" class="bt" type="button" aria-expanded="false" aria-controls="gaveta-premissas">⚙ Premissas</button>
-  </header>
-  <div id="comum-erro" class="faixa-erro hidden" role="alert"></div>
+    <div id="selo-versao" class="selo-versao" title="Versão de teste: confira os números antes de levar a uma decisão. O programa se atualiza sozinho."><b>v<i id="selo-versao-num">…</i></b><span>teste</span></div>
+  </nav>
 
-  <!-- GAVETA DE PREMISSAS (comum) -->
-  <aside id="gaveta-premissas" class="gaveta hidden" aria-label="Premissas">
-    <div class="gaveta-topo">
-      <h2 class="gaveta-titulo">Premissas <span class="nota">valem para todas as abas</span></h2>
-      <button id="btn-fechar-premissas" class="bt bt-icone" type="button" aria-label="Fechar premissas" title="Fechar">×</button>
+  <!-- VERSÃO COM ERRO DE CONTA: o autor publicou uma versão mínima acima desta. Trava tudo até atualizar. -->
+  <div id="bloqueio-versao" class="bloqueio-versao" role="alertdialog" aria-modal="true" aria-labelledby="bloqueio-versao-titulo" hidden>
+    <div class="bloqueio-cartao">
+      <h2 id="bloqueio-versao-titulo">Esta versão tem um erro de conta</h2>
+      <p>Encontramos um problema na versão <b id="bloqueio-versao-atual"></b> que pode mostrar números errados:</p>
+      <p id="bloqueio-versao-motivo" class="bloqueio-motivo"></p>
+      <p id="bloqueio-versao-situacao">Baixando a versão corrigida…</p>
+      <span id="bloqueio-versao-barra" class="faixa-versao-barra"><i></i></span>
+      <div class="bloqueio-acoes">
+        <button id="bloqueio-versao-fechar" class="bt" type="button">Fechar o programa</button>
+        <button id="bloqueio-versao-sim" class="bt pri" type="button" disabled>Atualizar agora</button>
+      </div>
+      <p class="bloqueio-pe">Até atualizar, o programa fica travado. Seus arquivos e regiões salvas não se perdem.</p>
     </div>
-    <div class="gaveta-corpo">
-      <div id="premissas-status" class="msg hidden"></div>
-      <label class="campo">Regime
-        <select id="prem-regime">
-          <option value="R2V_LIVRE">R2V livre</option>
-          <option value="EHMP">EHMP</option>
-          <option value="EHIS">EHIS</option>
-        </select>
-      </label>
-      <label class="chk"><input type="checkbox" id="prem-multiplicador"> Multiplicador de EHIS/EHMP do motor (×1,5 / ×1,25)</label>
-      <p class="nota">Desligado (padrão): CA de EHIS/EHMP = CA da zona, como a sua planilha. Ligado: como o motor antigo.</p>
-      <label class="chk"><input type="checkbox" id="prem-cota-solidariedade"> Cota de solidariedade</label>
-      <label class="chk"><input type="checkbox" id="prem-zeup-ativada"> ZEUP ativada</label>
-      <label class="chk"><input type="checkbox" id="prem-zem-ca4"> ZEM com CA 4</label>
-      <label class="chk"><input type="checkbox" id="prem-acesso-via-estreita"> Acesso por via de até 10 m (só no Raio-X do lote)</label>
-      <label class="chk"><input type="checkbox" id="prem-vila"> Vila (só no Raio-X do lote)</label>
-      <label class="campo">Preço por m² (R$)
-        <input type="text" id="prem-preco-m2" inputmode="decimal" placeholder="não informado">
-      </label>
-      <p class="nota">VGV potencial = área × CA × preço/m² (sem fator privativo).</p>
-      <div id="prem-preco-erro" class="campo-erro hidden"></div>
-      <label class="campo">Ticket da unidade (R$)
-        <input type="text" id="prem-ticket-unidade" inputmode="decimal" placeholder="não informado">
-      </label>
-      <p class="nota">Sem preço/m², o preço sai de ticket ÷ área média.</p>
-      <div id="prem-ticket-erro" class="campo-erro hidden"></div>
-      <label class="campo">Área média da unidade (m²)
-        <input type="text" id="prem-area-media" inputmode="decimal">
-      </label>
-      <p class="nota">Unidades estimadas = área computável ÷ área média.</p>
-      <div id="prem-area-erro" class="campo-erro hidden"></div>
-      <label class="campo">Fator privativo (informativo)
-        <input type="text" id="prem-fator-privativo" inputmode="decimal" placeholder="não informado">
-      </label>
-      <p class="nota">Só mostra a área útil privativa; não muda VGV, unidades nem meta.</p>
-      <div id="prem-fator-erro" class="campo-erro hidden"></div>
-      <label class="campo">Avisar quando cadastro × desenho divergirem mais de (%)
-        <input type="text" id="prem-divergencia" inputmode="decimal">
-      </label>
-      <p class="nota">A conta parte sempre da área do cadastro; o desenho só é comparado (padrão 5%).</p>
-      <div id="prem-divergencia-erro" class="campo-erro hidden"></div>
+  </div>
+
+  <!-- CASCA DE CIMA: topo e, logo abaixo, a faixa de avisos. Um aviso novo EMPURRA a tela para baixo
+       (a altura medida vira --alto-cima), em vez de cobrir o que está embaixo. -->
+  <div id="casca-cima">
+    <!-- TOPO: terreno escolhido | premissas rápidas -->
+    <header class="topo">
+      <nav id="caminho" class="vidro caminho" aria-label="Caminho do trabalho"></nav>
+      <div id="foco" class="vidro terreno foco vazio" role="status" aria-live="polite" title="O terreno escolhido acompanha você nas abas: o Raio-X e o Simulador abrem com ele.">
+        <div class="rot foco-rot">Terreno escolhido</div>
+        <div id="foco-conteudo" class="foco-conteudo">
+          <span class="foco-meta">nenhum · escolha um lote em qualquer aba</span>
+        </div>
+        <button id="foco-tirar" class="bt bt-icone foco-tirar" type="button" disabled aria-label="Limpar a escolha" title="Limpar a escolha">×</button>
+      </div>
+
+      <div id="premissas-rapidas" class="vidro chips premissas-rapidas" aria-label="Premissas rápidas">
+        <button id="btn-premissas" class="chip chip-botao" type="button" aria-expanded="false" aria-controls="pop-premissas" title="Premissas usadas nas contas (regime, preço, meta)">Premissas <b id="premissas-resumo">…</b> ▾</button>
+        <button id="chip-dados" class="chip chip-botao" type="button" title="Quanto da cidade já está baixado do GeoSampa neste computador (clique para abrir Dados)">Dados: <b id="chip-dados-val">0%</b> da cidade</button>
+        <button id="btn-recarregar" class="chip chip-botao" type="button" title="Recarregar interface (F5)" aria-label="Recarregar interface" onclick="window.location.reload()">↻</button>
+        <div id="pop-premissas" class="pop-premissas vidro" role="dialog" aria-label="Premissas rápidas" hidden>
+          <label class="campo">Regime
+            <select id="rap-regime" aria-label="Regime rápido">
+              <option value="R2V_LIVRE">R2V livre</option>
+              <option value="EHMP">EHMP</option>
+              <option value="EHIS">EHIS</option>
+            </select>
+          </label>
+          <label class="campo">Preço por m² (R$)
+            <input id="rap-preco" type="text" inputmode="decimal" placeholder="7.000" aria-label="Preço por m² rápido">
+          </label>
+          <label class="campo">Meta de VGV (R$ milhões)
+            <input id="rap-meta" type="text" inputmode="decimal" placeholder="100" aria-label="Meta de VGV em milhões">
+          </label>
+          <button id="chip-multiplicador" class="bt" type="button" aria-pressed="false" title="Abre Regras para ligar ou desligar">Multiplicador EHIS/EHMP: <b id="chip-multiplicador-val">desligado</b></button>
+          <p class="nota">As demais premissas ficam em Ajustes.</p>
+        </div>
+      </div>
+    </header>
+    <div id="avisos-app" aria-live="polite">
+      <div id="faixa-download" class="faixa-dados faixa-download" role="status" aria-live="polite" hidden></div>
+      <div id="faixa-versao" class="faixa-dados faixa-versao" hidden>
+        <span id="faixa-versao-texto"></span>
+        <a id="faixa-versao-notas" class="faixa-versao-notas" href="#" hidden>O que mudou?</a>
+        <span id="faixa-versao-barra" class="faixa-versao-barra" hidden><i></i></span>
+        <button id="faixa-versao-sim" class="bt pri" type="button" hidden>Reiniciar e atualizar</button>
+        <button id="faixa-versao-depois" class="bt" type="button" hidden>Depois</button>
+      </div>
+      <div id="faixa-atualizar" class="faixa-dados faixa-atualizar" hidden>
+        <span id="faixa-atualizar-texto"></span>
+        <button id="faixa-atualizar-sim" class="bt" type="button">Atualizar agora</button>
+        <button id="faixa-atualizar-depois" class="bt" type="button">Depois</button>
+      </div>
+      <div id="comum-erro" class="faixa-erro hidden" role="alert"></div>
     </div>
-  </aside>
+  </div>
 
   <main id="abas">
     <!-- ================= ABA PROSPECTAR ================= -->
     <section id="aba-prospectar" class="aba" data-aba="prospectar" role="tabpanel">
       <div class="aba-erro hidden" data-erro-aba role="alert"><span class="aba-erro-texto"></span><button type="button" class="aba-erro-fechar bt-icone" aria-label="Fechar">×</button></div>
       <div class="grade grade-prospectar">
-        <!-- Passos -->
-        <aside id="pr-painel-passos" class="painel passos" aria-label="Passos da prospecção">
-          <div class="painel-topo-flutuante">
-            <span class="painel-rot">Busca e Filtros</span>
-            <button id="pr-seta-passos" class="bt-seta" type="button" aria-expanded="true" title="Suprimir / expandir painel de busca">◀</button>
-          </div>
-          <details id="pr-passo-area" open>
-            <summary><span class="n">1</span><b>Área de busca</b><span class="res" id="pr-res-area">nenhuma</span></summary>
-            <div class="corpo-passo">
-              <p class="nota">Use as ferramentas em cima do mapa: clique e pronto. Ou escolha uma área pronta:</p>
-              <div class="grupo">
-                <span class="grupo-rot">Círculo em volta do terreno em foco</span>
-                <input id="pr-busca" type="text" placeholder="SQL ou endereço do lote" autocomplete="off" aria-label="SQL ou endereço do lote central">
-                <div id="pr-centro-opcoes"></div>
-                <button id="pr-btn-entorno" class="bt pri" type="button" disabled>Calcular o círculo</button>
-              </div>
-              <button id="pr-btn-marechal" class="bt" type="button" title="O mesmo polígono de 1.500 m do app antigo (43,8 km²)">Faixa da Av. Marechal Tito (1.500 m)</button>
-              <div class="grupo">
-                <label class="campo">Regiões salvas
-                  <select id="pr-regioes"><option value="">— nenhuma salva —</option></select>
-                </label>
-                <div class="linha">
-                  <button id="pr-btn-regiao" class="bt" type="button" disabled>Abrir</button>
-                  <button id="pr-btn-excluir-regiao" class="bt" type="button" disabled>Excluir</button>
-                </div>
-                <div id="pr-excluir-confirma" class="confirma hidden" role="alert">
-                  <span id="pr-excluir-texto"></span>
-                  <button id="pr-btn-excluir-sim" class="bt" type="button">Excluir</button>
-                  <button id="pr-btn-excluir-nao" class="bt" type="button">Cancelar</button>
-                </div>
-              </div>
-              <div class="grupo">
-                <label class="campo">Faixa ao longo da rua
-                  <input id="pr-faixa-rua" type="text" placeholder="ex.: AV MAL TITO" autocomplete="off">
-                </label>
-                <div class="linha">
-                  <label class="campo campo-curto">Largura (m)
-                    <input id="pr-faixa-largura" type="text" inputmode="numeric" value="1.500">
-                  </label>
-                  <button id="pr-btn-faixa" class="bt" type="button">Ver faixa</button>
-                </div>
-                <div id="pr-faixa-sugestoes"></div>
-              </div>
-              <input type="file" id="pr-arquivo-kmz" accept=".kmz,.kml" class="hidden">
-              <button id="pr-btn-kmz" class="bt" type="button">Abrir KMZ de região… (ou solte aqui)</button>
-            </div>
-          </details>
-          <details id="pr-passo-meta" open>
-            <summary><span class="n">2</span><b>Meta</b><span class="res" id="pr-res-meta">—</span></summary>
-            <div class="corpo-passo">
-              <label class="campo">Critério
-                <select id="pr-p-criterio">
-                  <option value="vgv">VGV mínimo</option>
-                  <option value="area">Área mínima</option>
-                </select>
-              </label>
-              <label class="campo" data-criterio="vgv">Meta de VGV potencial (R$ milhões)
-                <input id="pr-p-meta" type="text" inputmode="decimal">
-              </label>
-              <label class="campo hidden" data-criterio="area">Área mínima do lote (m²)
-                <input id="pr-p-area-min" type="text" inputmode="decimal">
-              </label>
-              <label class="campo">Preço por m² (R$)
-                <input id="pr-p-preco" type="text" inputmode="decimal" placeholder="não informado">
-              </label>
-              <p class="nota">VGV potencial = área × CA × preço/m², sem fator privativo. Sem preço, use o ticket em ⚙ Premissas.</p>
-              <p id="pr-p-cortes" class="nota"></p>
-            </div>
-          </details>
-          <details id="pr-passo-filtros">
-            <summary><span class="n">3</span><b>Filtros e triagem</b><span class="res" id="pr-res-filtros">—</span></summary>
-            <div class="corpo-passo">
-              <label class="campo">Área máxima do lote (m²)
-                <input id="pr-p-area-max" type="text" inputmode="decimal">
-              </label>
-              <p class="nota">Acima disto o lote fica escondido (cinza, com o motivo).</p>
-              <label class="campo">Esconder só se a sobreposição for de ao menos (%)
-                <input id="pr-p-limite" type="text" inputmode="decimal">
-              </label>
-              <p class="nota">O sinal aparece a partir de 10%; o lote só some acima deste limite e com a caixa marcada.</p>
-              <div id="pr-p-triagem" class="lista-chk"></div>
-              <label class="chk"><input type="checkbox" id="pr-p-duplas"> Calcular duplas (2 lotes)</label>
-              <label class="chk"><input type="checkbox" id="pr-p-trincas"> Calcular trincas (3 lotes)</label>
-              <label class="campo">Divisa mínima entre lotes: <b id="pr-p-divisa-valor"></b> m
-                <input id="pr-p-divisa" type="range" min="0" max="60" step="5">
-              </label>
-              <p class="nota">0 = basta encostar. A trinca só aparece quando nenhuma dupla dentro dela já bate a meta.</p>
-              <p class="nota">As caixas “via de até 10 m” e “vila” (⚙ Premissas) não se aplicam aqui: o cadastro não traz a via nem a vila de cada lote.</p>
-            </div>
-          </details>
-          <div id="pr-p-erro" class="campo-erro hidden"></div>
-        </aside>
-
         <!-- Mapa com as ferramentas -->
         <section class="painel mapa-painel" aria-label="Mapa">
           <div id="pr-mapa" class="mapa ferr-lote"></div>
-          <div class="ferr" role="toolbar" aria-label="Ferramentas do mapa">
-            <button type="button" data-ferramenta="lote" aria-pressed="true">Escolher lote <kbd>L</kbd></button>
-            <button type="button" data-ferramenta="raio" aria-pressed="false">Marcar raio <kbd>R</kbd></button>
-            <button type="button" data-ferramenta="desenho" aria-pressed="false">Desenhar área <kbd>D</kbd></button>
-          </div>
-          <div class="ferr-opcoes" aria-label="Opções da ferramenta ativa">
-            <span id="pr-raio-controle" class="dica-raio hidden">
-              <label for="pr-raio-range">Raio</label>
-              <input id="pr-raio-range" type="range" min="100" max="5000" step="100" value="1500">
-              <input id="pr-raio" class="num-input" type="text" inputmode="numeric" aria-label="Raio em metros">
-              <span class="num" id="pr-raio-km2"></span>
-            </span>
-            <span id="pr-desenho-controle" class="dica-desenho hidden">
-              <button id="pr-btn-desfazer-ponto" class="bt" type="button" disabled>Desfazer ponto</button>
-              <button id="pr-btn-limpar-desenho" class="bt" type="button" disabled>Limpar</button>
-              <input id="pr-desenho-nome" type="text" placeholder="salvar como região (nome, opcional)" autocomplete="off" aria-label="Nome para salvar a área como região">
-              <button id="pr-btn-fechar-area" class="bt pri" type="button" disabled>Fechar e calcular</button>
-            </span>
-          </div>
-          <div class="mapa-camadas">
-            <button id="pr-btn-camadas" class="bt" type="button" aria-expanded="false" aria-controls="pr-camadas-painel">Camadas</button>
-            <div id="pr-camadas-painel" class="camadas-painel hidden">
-              <div id="pr-camadas-erro" class="campo-erro hidden"></div>
-              <label class="chk"><input type="checkbox" id="pr-chk-satelite" checked> Fundo de satélite</label>
-              <div class="grupo-rot">Ver no mapa</div>
-              <div id="pr-camadas-ver" class="lista-chk"></div>
-            </div>
-          </div>
-          <div id="pr-carregando" class="carregando hidden" role="status"><span class="giro" aria-hidden="true"></span><span id="pr-carregando-texto">Calculando…</span></div>
-          <div class="avisos-mapa">
-            <div id="pr-tile-aviso" class="aviso-mapa hidden">Sem fundo de satélite (sem internet?)</div>
-            <div id="pr-mapa-aviso" class="aviso-mapa hidden"></div>
-            <div id="pr-todos-aviso" class="aviso-mapa hidden"></div>
-          </div>
-          <div id="pr-legenda" class="pilha-bl" aria-label="Legenda das camadas ligadas e escala">
-            <div class="leg-caixa hidden"></div>
-            <div class="leg-escala"></div>
-          </div>
-          <div class="dica" id="pr-dica">
-            <span id="pr-dica-texto" class="dica-texto"></span>
-            <span id="pr-area-info" class="dica-area"></span>
-          </div>
         </section>
-
-        <!-- Detalhe do selecionado -->
-        <aside id="pr-painel-detalhe" class="painel detalhe-envelope recolhido" aria-label="Detalhe do selecionado">
-          <div class="painel-topo-flutuante">
-            <button id="pr-seta-detalhe" class="bt-seta" type="button" aria-expanded="false" title="Suprimir / expandir detalhe">◀</button>
-            <span class="painel-rot">Selecionado</span>
-          </div>
-          <div id="pr-detalhe" class="detalhe" aria-live="polite">
-            <p class="vazio-painel">Clique num lote no mapa (ferramenta <kbd>L</kbd>) ou numa linha da tabela para ver o detalhe aqui.</p>
-          </div>
-        </aside>
-
-        <!-- Resultados -->
-        <section id="pr-painel-resultados" class="painel resultados" aria-label="Resultados">
-          <div class="res-topo">
-            <button id="pr-seta-resultados" class="bt-seta" type="button" aria-expanded="true" title="Suprimir / expandir tabela de resultados">▼</button>
-            <div class="contadores" role="group" aria-label="Filtrar por tipo">
-              <button type="button" class="filtro" data-tipo="lote" aria-pressed="false"><i class="cor-lote"></i><span data-rotulo>Lotes que batem a meta</span> <b data-n="lotes">0</b></button>
-              <button type="button" class="filtro" data-tipo="dupla" aria-pressed="false"><i class="cor-dupla"></i>Duplas <b data-n="duplas">0</b></button>
-              <button type="button" class="filtro" data-tipo="trinca" aria-pressed="false"><i class="cor-trinca"></i>Trincas <b data-n="trincas">0</b></button>
-              <button type="button" class="filtro" data-tipo="escondidos" aria-pressed="false"><i class="cor-esc"></i>Escondidos <b data-n="escondidos">0</b></button>
+        <!-- HUD: grade invisível por cima do mapa (docs/mockups/grade_base_v2.html). Cada peça mora num lugar;
+             dentro dele as peças empilham, e as faixas de cima e de baixo quebram linha se faltar largura.
+             Nada aqui tem posição solta, então uma peça não tem como cair em cima de outra. -->
+        <div class="hud">
+          <!-- Passos -->
+          <aside id="pr-painel-passos" class="painel passos" aria-label="Passos da prospecção">
+            <div class="painel-topo-flutuante">
+              <span class="painel-rot">Busca e Filtros</span>
+              <button id="pr-seta-passos" class="bt-seta" type="button" aria-expanded="true" title="Suprimir / expandir painel de busca">◀</button>
             </div>
-            <select id="pr-filtro-zona" aria-label="Filtrar por zona"><option value="">Zona: todas</option></select>
-            <select id="pr-filtro-uso" aria-label="Filtrar por uso"><option value="">Uso: todos</option></select>
-            <div class="modo" role="group" aria-label="Modo de exibição">
-              <button type="button" data-modo="oportunidades" aria-pressed="true">Só oportunidades</button>
-              <button type="button" data-modo="todos" aria-pressed="false">Todos os lotes</button>
+            <details id="pr-passo-area" open>
+              <summary><span class="n">1</span><b>Área de busca</b><span class="res" id="pr-res-area">nenhuma</span></summary>
+              <div class="corpo-passo">
+                <p class="nota">Use as ferramentas na barra de baixo do mapa (clique e pronto) ou comece por um lote:</p>
+                <div class="grupo">
+                  <span class="grupo-rot">Círculo em volta do terreno escolhido</span>
+                  <input id="pr-busca" type="text" placeholder="SQL do lote" autocomplete="off" aria-label="SQL do lote central">
+                  <div id="pr-centro-opcoes"></div>
+                  <button id="pr-btn-entorno" class="bt pri" type="button" disabled>Calcular o círculo</button>
+                </div>
+                <details class="areas-prontas">
+                <summary>Áreas prontas <span class="nota">regiões salvas, KMZ, faixa</span></summary>
+                <div class="areas-prontas-corpo">
+                <button id="pr-btn-marechal" class="bt" type="button" title="O mesmo polígono de 1.500 m do app antigo (43,8 km²)">Faixa da Av. Marechal Tito (1.500 m)</button>
+                <div class="grupo">
+                  <label class="campo">Regiões salvas
+                    <select id="pr-regioes"><option value="">— nenhuma salva —</option></select>
+                  </label>
+                  <div class="linha">
+                    <button id="pr-btn-regiao" class="bt" type="button" disabled>Abrir</button>
+                    <button id="pr-btn-excluir-regiao" class="bt" type="button" disabled>Excluir</button>
+                  </div>
+                  <div id="pr-excluir-confirma" class="confirma hidden" role="alert">
+                    <span id="pr-excluir-texto"></span>
+                    <button id="pr-btn-excluir-sim" class="bt" type="button">Excluir</button>
+                    <button id="pr-btn-excluir-nao" class="bt" type="button">Cancelar</button>
+                  </div>
+                </div>
+                <input type="file" id="pr-arquivo-kmz" accept=".kmz,.kml" class="hidden">
+                <button id="pr-btn-kmz" class="bt" type="button">Abrir KMZ de região… (ou solte aqui)</button>
+                </div>
+                </details>
+              </div>
+            </details>
+            <details id="pr-passo-meta">
+              <summary><span class="n">2</span><b>Meta</b><span class="res" id="pr-res-meta">—</span></summary>
+              <div class="corpo-passo">
+                <label class="campo">Critério
+                  <select id="pr-p-criterio">
+                    <option value="vgv">VGV mínimo</option>
+                    <option value="area">Área mínima</option>
+                  </select>
+                </label>
+                <label class="campo" data-criterio="vgv">Meta de VGV potencial (R$ milhões)
+                  <input id="pr-p-meta" type="text" inputmode="decimal">
+                </label>
+                <label class="campo hidden" data-criterio="area">Área mínima do lote (m²)
+                  <input id="pr-p-area-min" type="text" inputmode="decimal">
+                </label>
+                <label class="campo">Preço por m² (R$)
+                  <input id="pr-p-preco" type="text" inputmode="decimal" placeholder="não informado">
+                </label>
+                <p class="nota">VGV potencial = área × CA × preço/m², sem fator privativo. Sem preço, use o ticket em ⚙ Premissas.</p>
+                <p id="pr-p-cortes" class="nota"></p>
+              </div>
+            </details>
+            <details id="pr-passo-filtros">
+              <summary><span class="n">3</span><b>Filtros e triagem</b><span class="res" id="pr-res-filtros">—</span></summary>
+              <div class="corpo-passo">
+                <label class="campo">Área máxima do lote (m²)
+                  <input id="pr-p-area-max" type="text" inputmode="decimal">
+                </label>
+                <p class="nota">Acima disto o lote fica escondido (cinza, com o motivo).</p>
+                <label class="campo">Esconder só se a sobreposição for de ao menos (%)
+                  <input id="pr-p-limite" type="text" inputmode="decimal">
+                </label>
+                <p class="nota">O sinal aparece a partir de 10%; o lote só some acima deste limite e com a caixa marcada.</p>
+                <div id="pr-p-triagem" class="lista-chk"></div>
+                <label class="chk"><input type="checkbox" id="pr-p-duplas"> Calcular duplas (2 lotes)</label>
+                <label class="chk"><input type="checkbox" id="pr-p-trincas"> Calcular trincas (3 lotes)</label>
+                <label class="campo">Divisa mínima entre lotes: <b id="pr-p-divisa-valor"></b> m
+                  <input id="pr-p-divisa" type="range" min="0" max="60" step="5">
+                </label>
+                <p class="nota">0 = basta encostar. A trinca só aparece quando nenhuma dupla dentro dela já bate a meta.</p>
+                <p class="nota">As caixas “via de até 10 m” e “vila” (⚙ Premissas) não se aplicam aqui: o cadastro não traz a via nem a vila de cada lote.</p>
+              </div>
+            </details>
+            <div id="pr-p-erro" class="campo-erro hidden"></div>
+          </aside>
+          <div class="hud-centro">
+            <div class="hud-faixa hud-cima">
+              <div id="pr-chips-camadas" class="chips-camadas" role="group" aria-label="Camadas rápidas"></div>
+              <div class="hud-controles">
+                <div class="mapa-camadas">
+                  <button id="pr-btn-camadas" class="bt" type="button" aria-expanded="false" aria-controls="pr-camadas-painel">Camadas</button>
+                  <div id="pr-camadas-painel" class="camadas-painel hidden">
+                    <div id="pr-camadas-erro" class="campo-erro hidden"></div>
+                    <label class="chk"><input type="checkbox" id="pr-chk-satelite" checked> Fundo de satélite</label>
+                    <div class="grupo-rot">Ver no mapa</div>
+                    <div id="pr-camadas-ver" class="lista-chk"></div>
+                  </div>
+                </div>
+                <div id="pr-zoom" class="hud-zoom"></div>
+              </div>
             </div>
-            <label class="chk"><input type="checkbox" id="pr-ver-todas"> <span id="pr-ver-todas-rotulo">Ver todas</span></label>
-            <span class="paginas">
-              <button id="pr-pag-ant" class="bt bt-icone" type="button" disabled aria-label="Página anterior">‹</button>
+            <div class="hud-faixa hud-status">
+              <div id="pr-carregando" class="carregando hidden" role="status"><span class="giro" aria-hidden="true"></span><span id="pr-carregando-texto">Calculando…</span></div>
+              <div class="avisos-mapa">
+                <div id="pr-tile-aviso" class="aviso-mapa hidden">Sem fundo de satélite (sem internet?)</div>
+                <div id="pr-mapa-aviso" class="aviso-mapa hidden"></div>
+                <div id="pr-todos-aviso" class="aviso-mapa hidden"></div>
+              </div>
+            </div>
+            <div class="hud-vao"></div>
+            <div class="hud-faixa hud-baixo">
+              <div id="pr-legenda" class="pilha-bl" aria-label="Legenda das camadas ligadas e escala">
+                <div class="leg-caixa hidden"></div>
+                <div class="leg-escala"></div>
+              </div>
+              <div class="dock-ferr">
+                <div class="dica" id="pr-dica">
+                <span id="pr-dica-texto" class="dica-texto"></span>
+              </div>
+                <div class="ferr-opcoes" aria-label="Opções da ferramenta ativa">
+                <span id="pr-raio-controle" class="dica-raio hidden">
+                  <label for="pr-raio-range">Raio</label>
+                  <input id="pr-raio-range" type="range" min="100" max="5000" step="100" value="1500">
+                  <input id="pr-raio" class="num-input" type="text" inputmode="numeric" aria-label="Raio em metros">
+                  <span class="num" id="pr-raio-km2"></span>
+                </span>
+                <span id="pr-iso-controle" class="dica-iso hidden">
+                  <select id="pr-iso-modo" aria-label="Modo de deslocamento"></select>
+                  <label class="chk"><input type="checkbox" class="pr-iso-min" value="15" checked> 15 min</label>
+                  <label class="chk"><input type="checkbox" class="pr-iso-min" value="30" checked> 30 min</label>
+                  <label class="chk"><input type="checkbox" class="pr-iso-min" value="60" checked> 1 h</label>
+                  <button id="pr-iso-limpar" class="bt" type="button" disabled>Limpar</button>
+                  <select id="pr-iso-prospectar-tempo" aria-label="Isócrona para prospectar"></select>
+                  <button id="pr-iso-prospectar" class="bt pri" type="button" disabled>Prospectar nesta área</button>
+                  <span id="pr-iso-info" class="num"></span>
+                </span>
+                <span id="pr-desenho-controle" class="dica-desenho hidden">
+                  <button id="pr-btn-desfazer-ponto" class="bt" type="button" disabled>Desfazer ponto</button>
+                  <button id="pr-btn-limpar-desenho" class="bt" type="button" disabled>Limpar</button>
+                  <input id="pr-desenho-nome" type="text" placeholder="salvar como região (nome, opcional)" autocomplete="off" aria-label="Nome para salvar a área como região">
+                  <button id="pr-btn-fechar-area" class="bt pri" type="button" disabled>Fechar e calcular</button>
+                </span>
+              </div>
+                <div class="ferr" role="toolbar" aria-label="Ferramentas do mapa">
+                <button type="button" data-ferramenta="lote" aria-pressed="true" title="Escolher lote (tecla L)" aria-keyshortcuts="L">Escolher lote <kbd>L</kbd></button>
+                <button type="button" data-ferramenta="raio" aria-pressed="false" title="Marcar raio (tecla R)" aria-keyshortcuts="R">Marcar raio <kbd>R</kbd></button>
+                <button type="button" data-ferramenta="isocrona" aria-pressed="false" title="Isócrona (tecla I)" aria-keyshortcuts="I">Isócrona <kbd>I</kbd></button>
+                <button type="button" data-ferramenta="desenho" aria-pressed="false" title="Desenhar área (tecla D)" aria-keyshortcuts="D">Desenhar área <kbd>D</kbd></button>
+              </div>
+              </div>
+          
+            </div>
+          </div>
+          <div class="hud-dir">
+              <div id="pr-cartao-area" class="cartao-area vidro hidden" aria-label="Resultado da área" aria-live="polite">
+                <div class="ca-rot">Área calculada</div>
+                <div id="pr-area-info" class="ca-area"></div>
+                <div class="ca-contadores">
+                  <div><b id="pr-ca-meta">0</b><span>lotes batem a meta</span></div>
+                  <div><b id="pr-ca-comp">0</b><span>duplas e trincas</span></div>
+                  <div><b id="pr-ca-esc">0</b><span>escondidos</span></div>
+                </div>
+                <button id="pr-ver-lista" class="bt pri" type="button" title="Abrir a lista de candidatos da área">Ver lista →</button>
+              </div>
+          <!-- Detalhe do selecionado -->
+          <aside id="pr-painel-detalhe" class="painel detalhe-envelope recolhido" aria-label="Detalhe do selecionado">
+            <div class="painel-topo-flutuante">
+              <button id="pr-seta-detalhe" class="bt-seta" type="button" aria-expanded="false" title="Suprimir / expandir detalhe">◀</button>
+              <span class="painel-rot">Selecionado</span>
+            </div>
+            <div id="pr-detalhe" class="detalhe" aria-live="polite">
+              <p class="vazio-painel">Clique num lote no mapa (ferramenta <kbd>L</kbd>) ou numa linha da tabela para ver o detalhe aqui.</p>
+            </div>
+          </aside>
+          </div>
+          <!-- Resultados -->
+          <section id="pr-painel-resultados" class="painel resultados" aria-label="Resultados">
+            <div class="res-topo">
+              <button id="pr-seta-resultados" class="bt-seta" type="button" aria-expanded="true" title="Suprimir / expandir tabela de resultados">▼</button>
+              <div class="contadores segmentado" role="group" aria-label="Filtrar por tipo">
+                <button type="button" class="filtro" data-tipo="todas" aria-pressed="true">Todos <b data-total>0</b></button>
+                <button type="button" class="filtro" data-tipo="lote" aria-pressed="false"><i class="cor-lote"></i><span data-rotulo>Lotes</span> <b data-n="lotes">0</b></button>
+                <button type="button" class="filtro" data-tipo="dupla" aria-pressed="false"><i class="cor-dupla"></i>Duplas <b data-n="duplas">0</b></button>
+                <button type="button" class="filtro" data-tipo="trinca" aria-pressed="false"><i class="cor-trinca"></i>Trincas <b data-n="trincas">0</b></button>
+                <button type="button" class="filtro" data-tipo="escondidos" aria-pressed="false"><i class="cor-esc"></i>Escondidos <b data-n="escondidos">0</b></button>
+              </div>
+              <button id="pr-chip-outros" class="interruptor" type="button" role="switch" aria-checked="false" aria-pressed="false" title="Mostra também os lotes que não batem a meta (os escondidos aparecem em cinza, com o motivo). No mapa, só do zoom 15 para cima."><span class="trilho-int" aria-hidden="true"></span>Incluir os que não batem a meta</button>
+              <span class="res-espaco"></span>
+              <div class="menu-pop">
+                <button id="pr-btn-filtros" class="bt" type="button" aria-expanded="false">Filtros<span id="pr-filtros-n"></span> ▾</button>
+                <div class="pop hidden" role="dialog" aria-label="Filtros">
+                  <label class="campo">Zona<select id="pr-filtro-zona" aria-label="Filtrar por zona"><option value="">Zona: todas</option></select></label>
+                  <label class="campo">Uso<select id="pr-filtro-uso" aria-label="Filtrar por uso"><option value="">Uso: todos</option></select></label>
+                  <label class="campo chk"><input id="pr-filtro-vert" type="checkbox"> Esconder verticalizados / condomínios</label>
+                </div>
+              </div>
+              <div class="menu-pop">
+                <button id="pr-btn-colunas" class="bt" type="button" aria-expanded="false">Colunas ▾</button>
+                <div id="pr-colunas-pop" class="pop hidden" role="dialog" aria-label="Colunas opcionais"></div>
+              </div>
+              <div class="menu-pop">
+                <button id="pr-btn-exportar" class="bt" type="button" aria-expanded="false">Exportar ▾</button>
+                <div class="pop hidden" role="dialog" aria-label="Exportar">
+                  <button id="pr-btn-csv" class="bt" type="button" disabled>CSV da lista</button>
+                  <button id="pr-btn-kmz-entorno" class="bt" type="button" disabled title="Área grande pode levar alguns minutos">KMZ do entorno</button>
+                </div>
+              </div>
+            </div>
+            <div id="pr-entorno-msg" class="msg hidden"></div>
+            <div class="tabela-container">
+              <table class="tabela">
+                <thead>
+                  <tr id="pr-tabela-cabecalho"></tr>
+                </thead>
+                <tbody id="pr-tabela-corpo"></tbody>
+              </table>
+            </div>
+            <div class="res-rodape">
               <span id="pr-pag-info" class="nota"></span>
-              <button id="pr-pag-prox" class="bt bt-icone" type="button" disabled aria-label="Próxima página">›</button>
-            </span>
-            <button id="pr-btn-csv" class="bt" type="button" disabled>CSV</button>
-            <button id="pr-btn-kmz-entorno" class="bt" type="button" disabled title="Área grande pode levar alguns minutos">KMZ do entorno</button>
-          </div>
-          <div id="pr-entorno-msg" class="msg hidden"></div>
-          <div class="tabela-container">
-            <table class="tabela">
-              <thead>
-                <tr id="pr-tabela-cabecalho">
-                  <th data-ordem="tipo">Tipo</th>
-                  <th data-ordem="sql">SQL</th>
-                  <th data-ordem="endereco">Endereço</th>
-                  <th data-ordem="area_m2" class="n">Área (m²)</th>
-                  <th data-ordem="zonas">Zona</th>
-                  <th data-ordem="ca" class="n">CA</th>
-                  <th data-ordem="area_computavel_m2" class="n">Potencial (m²)</th>
-                  <th data-ordem="unidades" class="n">Unid. (est.)</th>
-                  <th data-ordem="vgv" class="n">VGV potencial</th>
-                  <th data-ordem="uso">Uso</th>
-                  <th data-ordem="estacao">Estação</th>
-                  <th data-ordem="dist_estacao_m" class="n">Dist. (m)</th>
-                  <th data-ordem="pct_construido" class="n">Construído</th>
-                  <th data-ordem="sinais">Sinais</th>
-                  <th data-ordem="uso_porte">Uso e porte (motor antigo)</th>
-                  <th data-ordem="escondido_por">Escondido por</th>
-                </tr>
-              </thead>
-              <tbody id="pr-tabela-corpo"></tbody>
-            </table>
-          </div>
-        </section>
+              <label class="chk"><input type="checkbox" id="pr-ver-todas"> <span id="pr-ver-todas-rotulo">Mostrar todas</span></label>
+              <span class="paginas">
+                <button id="pr-pag-ant" class="bt bt-icone" type="button" disabled aria-label="Página anterior">‹</button>
+                <button id="pr-pag-prox" class="bt bt-icone" type="button" disabled aria-label="Próxima página">›</button>
+              </span>
+            </div>
+          </section>
+        </div>
       </div>
     </section>
 
@@ -332,7 +355,7 @@
     <section id="aba-lote" class="aba hidden" data-aba="lote" role="tabpanel">
       <div class="aba-erro hidden" data-erro-aba role="alert"><span class="aba-erro-texto"></span><button type="button" class="aba-erro-fechar bt-icone" aria-label="Fechar">×</button></div>
       <div class="grade grade-lote">
-        <section class="painel mapa-painel" aria-label="Quarteirão do terreno em foco">
+        <section class="painel mapa-painel" aria-label="Quarteirão do terreno escolhido">
           <div id="lt-mapa" class="mapa"></div>
           <div class="mapa-camadas">
             <button id="lt-btn-camadas" class="bt" type="button" aria-expanded="false" aria-controls="lt-camadas-painel">Camadas</button>
@@ -344,20 +367,20 @@
             </div>
           </div>
           <div id="lt-carregando" class="carregando hidden" role="status"><span class="giro" aria-hidden="true"></span><span>Abrindo o Raio-X…</span></div>
-          <div id="lt-mapa-vazio" class="mapa-vazio">Nenhum terreno em foco. Escolha um lote no <b>Prospectar</b> ou busque por SQL/endereço ao lado.</div>
+          <div id="lt-mapa-vazio" class="mapa-vazio">Nenhum terreno escolhido. Escolha um lote no <b>Prospectar</b> ou busque por SQL/endereço ao lado.</div>
           <div class="avisos-mapa">
             <div id="lt-tile-aviso" class="aviso-mapa hidden">Sem fundo de satélite (sem internet?)</div>
             <div id="lt-mapa-aviso" class="aviso-mapa hidden"></div>
           </div>
-          <div class="dica"><span id="lt-dica" class="dica-texto">Só o quarteirão do terreno em foco. Para ver o entorno, use <b>Ver entorno</b> na barra do foco.</span></div>
+          <div class="dica"><span id="lt-dica" class="dica-texto">Só o quarteirão do terreno escolhido.</span></div>
         </section>
         <aside id="lt-cartoes" class="painel cartoes" aria-label="Raio-X do lote">
           <div class="bloco">
-            <label class="campo"><span id="lt-busca-rotulo">SQL, endereço ou KMZ do terreno</span>
-              <input id="lt-busca" type="text" placeholder="ex.: Av Mal Tito 7455" autocomplete="off">
+            <label class="campo"><span id="lt-busca-rotulo">Buscar (SQL)</span>
+              <input id="lt-busca" type="text" placeholder="SQL do lote" autocomplete="off">
             </label>
             <input type="file" id="lt-arquivo-kmz" accept=".kmz,.kml" class="hidden">
-            <button id="lt-btn-kmz" class="bt" type="button">Abrir KMZ do terreno…</button>
+            <button id="lt-btn-kmz" class="bt" type="button">Abrir KMZ</button>
           </div>
           <div id="lt-composicao"></div>
           <div id="lt-mensagem" class="msg hidden"></div>
@@ -366,7 +389,7 @@
             <h3>Retirar do lote</h3>
             <div id="lt-camadas-retirar" class="lista-chk"></div>
           </div>
-          <div class="bloco">
+          <div class="bloco barra-saidas">
             <h3>Saídas</h3>
             <div class="botoes">
               <button id="lt-btn-resumo" class="bt" type="button" disabled>Copiar resumo</button>
@@ -374,7 +397,7 @@
               <button id="lt-btn-exportar-kmz" class="bt" type="button" disabled>KMZ</button>
               <button id="lt-btn-croqui" class="bt" type="button" disabled>Croqui</button>
               <button id="lt-btn-pasta" class="bt" type="button">Abrir pasta</button>
-              <button id="lt-btn-simular" class="bt pri" type="button" disabled title="Abre o Simulador com o terreno em foco (área líquida com as retiradas marcadas)">Simular</button>
+              <button id="lt-btn-simular" class="bt pri" type="button" disabled title="Abre o Simulador com o terreno escolhido (área líquida com as retiradas marcadas)">Simular</button>
             </div>
             <div id="lt-acoes-msg" class="msg hidden"></div>
             <div id="lt-clipboard-reserva" class="reserva-clip hidden">
@@ -392,10 +415,10 @@
       <div class="grade grade-sim">
         <aside class="painel cartoes sm-parametros" aria-label="Terreno e parâmetros">
           <div class="bloco">
-            <h3>Terreno em foco</h3>
-            <div id="sm-terreno"><p class="vazio-painel">Nenhum terreno em foco. Escolha um no Prospectar ou no Raio-X; ele aparece aqui já preenchido. Ou busque:</p></div>
+            <h3>Terreno da simulação</h3>
+            <div id="sm-terreno"><p class="vazio-painel">Nenhum terreno escolhido. Escolha um no Prospectar ou no Raio-X; ele aparece aqui já preenchido. Ou busque:</p></div>
             <div class="linha">
-              <input id="sm-busca" type="text" placeholder="SQL, endereço ou identificador" autocomplete="off" aria-label="Terreno a simular">
+              <input id="sm-busca" type="text" placeholder="SQL ou identificador" autocomplete="off" aria-label="Terreno a simular">
               <button id="sm-btn-buscar" class="bt" type="button">Buscar</button>
             </div>
             <div id="sm-candidatos"></div>
@@ -409,7 +432,12 @@
         <section class="painel cartoes sm-resultado-painel" aria-label="Resultado da simulação" aria-live="polite">
           <div id="sm-mensagem" class="msg hidden"></div>
           <div id="sm-resultado"><p class="vazio-painel">Escolha um terreno; os parâmetros aparecem à esquerda. Confira e clique em “Simular”.</p></div>
-          <div class="bloco">
+          <details id="sm-fontes" class="bloco">
+            <summary>📜 Regras e fontes (de onde vem cada regra)</summary>
+            <p class="nota">✅ conferida no texto da lei · 🟡 leitura de pesquisa, não conferida · ⚙ aproximação nossa</p>
+            <div id="sm-fontes-lista"></div>
+          </details>
+          <div class="bloco barra-saidas">
             <h3>Saídas</h3>
             <div class="botoes">
               <button id="sm-btn-resumo" class="bt" type="button" disabled>Copiar resumo da simulação</button>
@@ -423,6 +451,158 @@
             </div>
           </div>
         </section>
+      </div>
+    </section>
+
+    <!-- ================= ABA COMPARAR ================= -->
+    <section id="aba-comparar" class="aba hidden" data-aba="comparar" role="tabpanel">
+      <div class="aba-erro hidden" data-erro-aba role="alert"><span class="aba-erro-texto"></span><button type="button" class="aba-erro-fechar bt-icone" aria-label="Fechar">×</button></div>
+      <div class="vidro pg"><h2>Comparar terrenos</h2><p class="nota">Lado a lado, com o melhor valor de cada linha em verde. A decisão é sua.</p><div id="cp-corpo" class="cp-corpo"></div></div>
+    </section>
+
+    <!-- ================= ABA REGIÕES ================= -->
+    <section id="aba-regioes" class="aba hidden" data-aba="regioes" role="tabpanel">
+      <div class="aba-erro hidden" data-erro-aba role="alert"><span class="aba-erro-texto"></span><button type="button" class="aba-erro-fechar bt-icone" aria-label="Fechar">×</button></div>
+      <div class="vidro pg"><h2>Regiões salvas</h2><p class="nota">Áreas que você guardou (desenhadas ou vindas de KMZ). Abrir leva ao Mapa já calculado.</p><div id="rg-corpo" class="rg-corpo"></div></div>
+    </section>
+
+    <!-- ================= ABA EXPORTAÇÕES ================= -->
+    <section id="aba-exportacoes" class="aba hidden" data-aba="exportacoes" role="tabpanel">
+      <div class="aba-erro hidden" data-erro-aba role="alert"><span class="aba-erro-texto"></span><button type="button" class="aba-erro-fechar bt-icone" aria-label="Fechar">×</button></div>
+      <div class="vidro pg"><h2>Exportações</h2><p class="nota" id="ex-pasta"></p><div id="ex-corpo" class="ex-corpo"></div></div>
+    </section>
+
+    <!-- ================= ABA CONFIGURAÇÕES ================= -->
+    <section id="aba-configuracoes" class="aba hidden" data-aba="configuracoes" role="tabpanel">
+      <div class="aba-erro hidden" data-erro-aba role="alert"><span class="aba-erro-texto"></span><button type="button" class="aba-erro-fechar bt-icone" aria-label="Fechar">×</button></div>
+      <div class="vidro cfg">
+        <div class="secoes" role="tablist" aria-label="Seções de configurações" hidden>
+          <button type="button" class="on" data-s="negocio">💼 Negócio</button>
+          <button type="button" data-s="lei">⚖ Legislação e fontes</button>
+          <button type="button" data-s="exib">🖥 Exibição</button>
+          <button type="button" data-s="iso">⏱ Isócronas</button>
+          <button type="button" data-s="dados">☁ Dados do GeoSampa</button>
+          <button type="button" data-s="prog">ℹ Programa e marca</button>
+        </div>
+
+        <div class="sec on" id="s-negocio">
+          <h2>Negócio</h2>
+          <div id="premissas-status" class="msg hidden"></div>
+          <div class="linha2">
+            <label class="campo">Regime padrão
+              <select id="prem-regime">
+                <option value="R2V_LIVRE">R2V livre</option>
+                <option value="EHMP">EHMP</option>
+                <option value="EHIS">EHIS</option>
+              </select>
+            </label>
+            <label class="campo">Meta de VGV (R$ mi)
+              <input type="text" id="prem-meta" inputmode="decimal" placeholder="100">
+            </label>
+            <label class="campo">Preço por m² (R$)
+              <input type="text" id="prem-preco-m2" inputmode="decimal" placeholder="não informado">
+            </label>
+            <label class="campo">Ticket da unidade (R$)
+              <input type="text" id="prem-ticket-unidade" inputmode="decimal" placeholder="não informado">
+            </label>
+            <label class="campo">Área média da unidade (m²)
+              <input type="text" id="prem-area-media" inputmode="decimal">
+            </label>
+            <label class="campo">Fator privativo (informativo)
+              <input type="text" id="prem-fator-privativo" inputmode="decimal" placeholder="não informado">
+            </label>
+            <label class="campo">Avisar quando cadastro × desenho divergirem mais de (%)
+              <input type="text" id="prem-divergencia" inputmode="decimal">
+            </label>
+          </div>
+          <div id="prem-preco-erro" class="campo-erro hidden"></div>
+          <div id="prem-ticket-erro" class="campo-erro hidden"></div>
+          <div id="prem-area-erro" class="campo-erro hidden"></div>
+          <div id="prem-fator-erro" class="campo-erro hidden"></div>
+          <div id="prem-divergencia-erro" class="campo-erro hidden"></div>
+          <p class="nota">VGV potencial = área × CA × preço/m² (sem fator privativo). Sem preço/m², o preço sai de ticket ÷ área média.</p>
+        </div>
+
+        <div class="sec" id="s-lei">
+          <h2>Regras aplicadas</h2>
+          <p class="nota" style="margin-bottom:8px">Ligue ou desligue as regras que entram nas contas. Vale para todas as abas.</p>
+          <div class="grupo-chk">
+            <label class="chk"><input type="checkbox" id="prem-multiplicador"> Multiplicador de EHIS/EHMP do motor (×1,5 / ×1,25 fora de ZEIS)</label>
+            <label class="chk"><input type="checkbox" id="prem-cota-solidariedade"> Cota de solidariedade</label>
+            <label class="chk"><input type="checkbox" id="prem-zeup-ativada"> ZEUP ativada</label>
+            <label class="chk"><input type="checkbox" id="prem-zem-ca4"> ZEM com CA 4</label>
+            <label class="chk"><input type="checkbox" id="prem-acesso-via-estreita"> Acesso por via de até 10 m (só no Raio-X do lote)</label>
+            <label class="chk"><input type="checkbox" id="prem-vila"> Vila (só no Raio-X do lote)</label>
+            <label class="chk" title="Lei 18.081/2024, art. 3º II: em zona de eixo, lote com única frente para rua sem saída de até 12 m usa parâmetros de ZPR"><input type="checkbox" id="prem-rua-sem-saida"> Única frente para rua sem saída (só no Raio-X do lote)</label>
+          </div>
+          <h2 style="margin-top:22px">Fontes (leitura)</h2>
+          <p class="nota" style="margin-bottom:4px">De onde vem cada regra usada nas contas.</p>
+          <p class="nota">✅ conferida no texto da lei · 🟡 leitura de pesquisa, não conferida · ⚙ aproximação nossa</p>
+          <div id="cfg-regras-lista" class="regras-lista"></div>
+        </div>
+
+        <div class="sec" id="s-exib">
+          <h2>Exibição</h2>
+          <div class="linha2">
+            <label class="campo">Tamanho dos textos e painéis
+              <select id="sel-escala" aria-label="Tamanho da interface">
+                <option value="0.85">Pequeno · 85%</option>
+                <option value="0.95">Compacto · 95%</option>
+                <option value="1">Normal · 100%</option>
+                <option value="1.1">Confortável · 110%</option>
+                <option value="1.25">Grande · 125%</option>
+                <option value="1.4">Muito grande · 140%</option>
+              </select>
+            </label>
+            <label class="campo">Tema
+              <select id="cfg-sel-tema" aria-label="Tema visual">
+                <option value="escuro">Escuro (padrão)</option>
+                <option value="claro">Claro</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="sec" id="s-iso">
+          <h2>Isócronas</h2>
+          <p class="nota">Mostram no mapa do Raio-X a área que se alcança a partir do terreno em 15, 30 ou 60 minutos (carro, a pé ou bicicleta). Funcionam <b>sem internet</b>, depois de baixar o mapa de ruas do município de São Paulo uma única vez (alguns minutos e cerca de 110 MB em disco). Nenhuma coordenada sai do computador.</p>
+          <p class="nota">Limites: o tempo vem da velocidade das vias, <b>sem trânsito real</b> (de carro, em São Paulo, é otimista); não considera metrô nem ônibus; só o município (a área é cortada na divisa).</p>
+          <div class="prog" id="cfg-iso-prog" style="margin: 12px 0 6px;"><div id="cfg-iso-prog-barra" style="width: 0%"></div></div>
+          <p id="cfg-iso-status" class="nota" style="margin-bottom: 10px;"></p>
+          <div class="linha">
+            <button id="cfg-iso-baixar" class="bt pri" type="button">Baixar o mapa de ruas</button>
+            <button id="cfg-iso-parar" class="bt" type="button" hidden>Parar</button>
+          </div>
+          <p class="nota" style="margin-top: 10px;">Ruas: © colaboradores do OpenStreetMap (licença ODbL), obtidas pelo serviço Overpass. Cálculo: Valhalla (código aberto).</p>
+        </div>
+
+        <div class="sec" id="s-dados">
+          <h2>Dados do GeoSampa</h2>
+          <p class="nota">Baixa a cidade inteira (lotes e as camadas que o programa usa) para usar sem esperar e sem internet. Demora (de 30 min a 1 h na primeira vez); pode parar e continuar depois, e o que já foi baixado não baixa de novo.</p>
+          <div class="prog" id="cfg-dados-prog" style="margin: 12px 0 6px;"><div id="cfg-dados-prog-barra" style="width: 0%"></div></div>
+          <p id="dados-cidade-status" class="nota" style="margin-bottom: 10px;"></p>
+          <div class="linha">
+            <button id="dados-btn-cidade" class="bt pri" type="button">Baixar a cidade inteira</button>
+            <button id="dados-btn-parar" class="bt" type="button" hidden>Parar</button>
+          </div>
+        </div>
+
+        <div class="sec" id="s-prog">
+          <h2>Programa e marca</h2>
+          <div class="bloco" style="margin-bottom: 16px;">
+            <p class="nota" id="cfg-versao-info">Raio-X São Paulo Capital</p>
+            <div class="linha" style="margin-top: 6px;">
+              <button id="cfg-btn-verificar" class="bt" type="button">Procurar atualização</button>
+              <span id="cfg-programa-status" class="nota"></span>
+            </div>
+          </div>
+          <p class="nota">Identidade visual do Raio-X:</p>
+          <div class="marcas">
+            <div><svg width="64" height="64" viewBox="0 0 32 32"><path d="M16 2C9.4 2 4 7.2 4 13.6 4 22.3 16 30 16 30s12-7.7 12-16.4C28 7.2 22.6 2 16 2z" fill="#f06a28"/><rect x="10" y="8" width="12" height="12" rx="1.5" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="3 2"/><line x1="8" y1="14" x2="24" y2="14" stroke="#35c2d6" stroke-width="2"/></svg><br>A · pin + varredura (ativo)</div>
+            <div><svg width="64" height="64" viewBox="0 0 32 32"><rect x="3" y="3" width="26" height="26" rx="6" fill="#1d2327" stroke="#f06a28" stroke-width="2"/><path d="M9 22 L9 10 L15 10 Q19 10 19 14 Q19 18 15 18 L9 18 M15 18 L21 23" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M19 9 L25 23 M25 9 L19 23" stroke="#35c2d6" stroke-width="2" stroke-linecap="round"/></svg><br>B · monograma RX</div>
+            <div><svg width="64" height="64" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="none" stroke="#f06a28" stroke-width="2" stroke-dasharray="4 3"/><polygon points="11,10 21,12 20,22 10,20" fill="#f06a2840" stroke="#fff" stroke-width="1.8"/><line x1="3" y1="16" x2="29" y2="16" stroke="#35c2d6" stroke-width="2"/></svg><br>C · raio + lote</div>
+          </div>
+        </div>
       </div>
     </section>
   </main>
@@ -443,5 +623,9 @@
   <script src="abas/prospectar.js"></script>
   <script src="abas/lote.js"></script>
   <script src="abas/simulador.js"></script>
+  <script src="abas/comparar.js"></script>
+  <script src="abas/regioes.js"></script>
+  <script src="abas/exportacoes.js"></script>
+  <script src="abas/configuracoes.js"></script>
 </body>
 </html>

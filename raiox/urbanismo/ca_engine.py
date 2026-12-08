@@ -180,7 +180,7 @@ def resolver_zona_efetiva(l: Lote) -> tuple[Optional[str], list[Alerta]]:
     if l.vila:
         return "ZPR", al + [
             Alerta(
-                "ATENCAO", "VILA", "Vila reconhecida: parâmetros de ZPR (art. 64 VI)."
+                "ATENCAO", "VILA", "Vila reconhecida: parâmetros de ZPR (Lei 18.081/2024, art. 3º II)."
             )
         ]
     if "TICP_BIXIGA_INTEGRAL" in l.restricoes:
@@ -189,6 +189,18 @@ def resolver_zona_efetiva(l: Lote) -> tuple[Optional[str], list[Alerta]]:
                 "ATENCAO",
                 "TICP_BIXIGA",
                 "Integralmente no TICP Bixiga: parâmetros de ZM.",
+            )
+        ]
+    if z in REBAIXA_ACESSO and l.acesso_unica_frente_rua_sem_saida and (
+        l.via_acesso_largura_m is None or l.via_acesso_largura_m <= 12
+    ):
+        # Lei 18.081/2024, art. 3º II e §2º II: única frente para rua sem saída de até 12 m -> ZPR
+        return "ZPR", al + [
+            Alerta(
+                "ATENCAO",
+                "RUA_SEM_SAIDA",
+                "única frente para rua sem saída de até 12 m -> ZPR (Lei 18.081/2024, art. 3º II); "
+                "se a rua tiver mais de 12 m, vale ZM/ZMa.",
             )
         ]
     if z in REBAIXA_ACESSO:
@@ -279,13 +291,14 @@ def limites_ca(
     ca_max = zp["ca_max"]
     if zona in ZEIS_LOTE_PEQUENO:
         lim, ca_peq = ZEIS_LOTE_PEQUENO[zona]
-        if area_lote < lim:
+        if area_lote <= lim:  # Dec. 63.728 Quadro 2, notas (e)-(g): "igual ou inferior"
             ca_max = ca_peq
     if zona in ("ZEM", "ZEMP") and l is not None and l.zem_ca4:
         ca_max = 4
     if regime not in mult:
         raise ValueError(f"regime inválido: {regime}")
-    ca_prod = ca_max * mult[regime]
+    # ZEIS: o Quadro 2 do Dec. 63.728/2024 já traz o CA de EHIS/EHMP pronto, sem multiplicador.
+    ca_prod = ca_max if zona.startswith("ZEIS") else ca_max * mult[regime]
     base = ca_prod if (regime in ("EHIS", "EHMP") or cs_obrigatoria) else ca_max
     acr = 0.2 * base if cota_solidariedade else 0.0
     return LimitesCA(zona, zp["ca_bas"], ca_max, ca_prod, acr, ca_prod + acr)

@@ -1,4 +1,4 @@
-# Raio-X de Terrenos SP
+# Raio-X São Paulo Capital
 
 Programa para consultar um terreno em São Paulo: zoneamento, coeficiente de aproveitamento, restrições
 (água, alta tensão, melhoramento viário e outras), área útil e simulação. Mostra fatos e contas à vista,
@@ -57,9 +57,11 @@ A busca por SQL só acha lotes de áreas que você já abriu.
 
 - **Dados:** a cada 30 dias o programa avisa que os dados baixados estão velhos e pergunta se você quer
   atualizar. Nada é atualizado sem você pedir.
-- **Programa:** ao abrir, se houver versão nova, aparece uma faixa *"Há uma versão nova… Atualizar agora"*.
-  Aceitando, ele baixa, fecha e abre de novo sozinho. Se a pasta for protegida, baixe a versão nova pela
-  página de versões (Passo 2).
+- **Programa:** ao abrir, ele confere se há versão nova e baixa sozinho, sem atrapalhar. Quando terminar,
+  a faixa verde oferece *Reiniciar e atualizar*; se você preferir *Depois*, a troca acontece sozinha na
+  próxima vez que abrir. Toda versão vem carimbada pelo autor: o programa recusa arquivo sem o carimbo.
+  Se uma versão tiver erro de conta, o programa avisa e só volta a funcionar depois de atualizar (30 s).
+  Se a pasta for protegida, baixe a versão nova pela página de versões (Passo 2).
 
 ## Se algo der errado
 

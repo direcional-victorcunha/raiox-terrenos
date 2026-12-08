@@ -1,4 +1,4 @@
-"""Ponto de entrada da CLI do Raio-X de Terrenos SP."""
+"""Ponto de entrada da CLI do Raio-X São Paulo Capital."""
 from __future__ import annotations
 
 import argparse
@@ -167,7 +167,7 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
 
     parser = argparse.ArgumentParser(
-        description="Raio-X de Terrenos SP — Consulta de viabilidade urbanística de lotes."
+        description="Raio-X São Paulo Capital — Consulta de viabilidade urbanística de lotes."
     )
     parser.add_argument("texto", help="Endereço ou SQL do lote a ser consultado")
     parser.add_argument("--json", action="store_true", help="Retorna saída estruturada em JSON")

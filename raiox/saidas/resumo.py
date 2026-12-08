@@ -153,7 +153,7 @@ def gerar(rx: RaioX, premissas: Premissas) -> str:
     else:
         data_str = "data não informada"
 
-    linha12 = f"Fonte: GeoSampa (dados de {data_str}) · Raio-X de Terrenos SP"
+    linha12 = f"Fonte: GeoSampa (dados de {data_str}) · Raio-X São Paulo Capital"
 
     linhas = [
         linha1,
@@ -225,5 +225,5 @@ def gerar_simulacao(
         f"demolição {_reais(entrada.custo_demolicao_m2)}/m² sobre {_formatar_milhar(entrada.area_construida_existente_m2)} m² · "
         f"margem {_formatar_decimal(entrada.margem_lucro_desejada * 100, 1)}% · terreno {custo_terreno}"
     )
-    linhas.append("Raio-X de Terrenos SP · simulador (fatos e contas; quem julga é o analista)")
+    linhas.append("Raio-X São Paulo Capital · simulador (fatos e contas; quem julga é o analista)")
     return "\n".join(linhas)

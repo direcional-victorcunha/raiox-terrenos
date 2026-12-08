@@ -1,4 +1,4 @@
-"""Módulo de cálculo de entorno e mapa de oportunidades do Raio-X de Terrenos SP.
+"""Módulo de cálculo de entorno e mapa de oportunidades do Raio-X São Paulo Capital.
 
 Identifica lotes individuais e composições (duplas e trincas) que atingem a meta
 de VGV dentro da área delimitada, aplicando regras urbanísticas, triagem de
@@ -23,6 +23,7 @@ import shapely.geometry
 
 from raiox import dados, uso
 from raiox.area_util import area_computavel, preco_m2_efetivo, vgv_potencial
+from raiox.atratividade import eh_condominio
 from raiox.tipos import Candidato, Entorno, LoteAvaliado, LoteCadastro, Premissas
 from raiox.urbanismo._legado_sinais import LIMIAR_ALTA_M, LIMIAR_DUTO_M, texto_alertas
 from raiox.urbanismo.contexto import (
@@ -77,6 +78,8 @@ TRIAGEM: dict[str, str] = {
     "risco": "Risco geológico",
     "duto": f"Duto (≤ {LIMIAR_DUTO_M:.0f} m)",
     "alta_tensao": "Alta tensão (cruza)",
+    # Condomínio pronto não é terreno à venda: sai da lista e das duplas/trincas (08/12/2026).
+    "condominio": "Condomínio já formado",
 }
 
 # Situação cadastral aceita: fiscal ativo, ou condomínio (o cadastro deixa a situação em branco)
@@ -137,6 +140,14 @@ def _feicoes_validas(
             if aviso not in avisos:
                 avisos.append(aviso)
             continue
+        except ConnectionError as exc:  # sem internet ou GeoSampa bloqueando: calcula com o que já está em disco
+            aviso = (
+                f"{exc} As camadas que ainda não estavam baixadas ficaram de fora do cálculo "
+                "(sinais e triagem que dependem delas): refaça o cálculo depois."
+            )
+            if aviso not in avisos:
+                avisos.append(aviso)
+            continue
         for f in feats:
             if not f.geometria_wkt:
                 continue
@@ -171,6 +182,11 @@ def _lote_aceito(lote: LoteCadastro) -> bool:
     return lote.situacao == _SITUACAO_ATIVA or (
         lote.situacao is None and lote.uso == _USO_CONDOMINIO
     )
+
+
+def _eh_condominio(lote: LoteCadastro) -> bool:
+    """Condomínio já formado: código de condomínio do IPTU preenchido, ou uso cadastrado como condomínio."""
+    return eh_condominio(lote.cd_condominio) or lote.uso == _USO_CONDOMINIO
 
 
 def circulo_wkt(lote: LoteCadastro, raio_m: float) -> str:
@@ -209,20 +225,51 @@ def _float_ou_none(valor: float) -> float | None:
     return None if valor != valor else float(valor)
 
 
+_USOS_PUBLICOS_TRIAGEM: tuple[str, ...] = (
+    "PARQUE",
+    "PRACA",
+    "AREA VERDE",
+    "CEMITERIO",
+    "AEROPORTO",
+    "PUBLICO",
+    "PREFEITURA",
+    "QUARTEL",
+)
+
+
+def _eh_uso_publico_ou_parque(uso: str | None) -> bool:
+    if not uso:
+        return False
+    import unicodedata
+    norm = "".join(
+        c for c in unicodedata.normalize("NFKD", uso) if not unicodedata.combining(c)
+    ).upper()
+    return any(p in norm for p in _USOS_PUBLICOS_TRIAGEM)
+
+
 def _motivos_triagem(
     area_m2: float,
     pct: dict[str, float],
     dist_duto: float,
     dist_alta: float,
     premissas: Premissas,
+    uso: str | None = None,
+    condominio: bool = False,
 ) -> list[str]:
     """Motivos para esconder o lote, como em _motivo_escondido do antigo (app.py:490-507)."""
     m: list[str] = []
+    if "condominio" in premissas.triagem_esconde and condominio:
+        m.append("condomínio já formado")
     if area_m2 > premissas.area_max_lote_m2:
         m.append(f"acima de {_fmt_num(premissas.area_max_lote_m2)} m²")
+    pegou_publica = False
     for chave, _, rotulo in _SOBREPOSICOES:
         if chave in premissas.triagem_esconde and pct[chave] >= premissas.limite_esconder_pct:
             m.append(f"{rotulo} ({_fmt_pct(pct[chave])})")
+            if chave == "publica":
+                pegou_publica = True
+    if "publica" in premissas.triagem_esconde and not pegou_publica and _eh_uso_publico_ou_parque(uso):
+        m.append("uso público / parque")
     if "duto" in premissas.triagem_esconde and dist_duto == dist_duto and dist_duto <= LIMIAR_DUTO_M:
         m.append(f"duto a {dist_duto:.0f} m")
     if (
@@ -350,7 +397,9 @@ def calcular(
             if lote.area_construida_m2 is not None and area_i > 0
             else None
         )
-        motivos = _motivos_triagem(area_i, pct_i, dist_duto[i], dist_alta[i], premissas)
+        motivos = _motivos_triagem(
+            area_i, pct_i, dist_duto[i], dist_alta[i], premissas, uso=lote.uso, condominio=_eh_condominio(lote)
+        )
         avaliados.append(
             LoteAvaliado(
                 cadastro=lote,

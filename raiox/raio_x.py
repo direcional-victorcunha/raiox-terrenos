@@ -1,4 +1,4 @@
-"""Orquestrador do Raio-X de Terrenos SP.
+"""Orquestrador do Raio-X São Paulo Capital.
 
 Integra busca, zoneamento, cálculo de potencial construtivo, restrições e estações.
 """
@@ -151,7 +151,7 @@ def consultar_lote(
 
 
 def localizar(texto: str) -> Achado | Candidatos | NaoEncontrado:
-    """Acha o lote do texto (SQL, endereço ou identificador cadastral), sem calcular o Raio-X."""
+    """Acha o lote do texto (SQL ou identificador cadastral), sem calcular o Raio-X."""
     resultado_busca = buscar(texto)
     if isinstance(resultado_busca, NaoEncontrado):
         lote_id = dados.lote_por_id(texto.strip())

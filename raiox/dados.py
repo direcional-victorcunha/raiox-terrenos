@@ -1,4 +1,4 @@
-"""Módulo de acesso a dados cadastrais e geográficos do Raio-X de Terrenos SP."""
+"""Módulo de acesso a dados cadastrais e geográficos do Raio-X São Paulo Capital."""
 from __future__ import annotations
 
 import datetime
@@ -44,9 +44,6 @@ class _CamadaCache:
 
 _dataset_lotes: ds.Dataset | None = None
 _dataset_lotes_path: Path | None = None
-_coluna_logradouro_norm: pa.ChunkedArray | None = None
-_lotes_por_logradouro_cache: dict[str, list[LoteCadastro]] = {}
-_logradouros_unicos_cache: list[str] | None = None
 _manifesto_cache: dict[str, Any] | None = None
 _datas_cache: dict[str, Any] | None = None
 _camadas_datasets: dict[str, ds.Dataset] = {}
@@ -72,13 +69,10 @@ def pasta_dados() -> Path:
 
 def limpar_caches() -> None:
     """Limpa todos os caches em memória de datasets, manifesto, datas, camadas e logradouros."""
-    global _dataset_lotes, _dataset_lotes_path, _coluna_logradouro_norm, _lotes_por_logradouro_cache
-    global _logradouros_unicos_cache, _manifesto_cache, _datas_cache, _camadas_datasets, _camadas_cache
+    global _dataset_lotes, _dataset_lotes_path
+    global _manifesto_cache, _datas_cache, _camadas_datasets, _camadas_cache
     _dataset_lotes = None
     _dataset_lotes_path = None
-    _coluna_logradouro_norm = None
-    _lotes_por_logradouro_cache.clear()
-    _logradouros_unicos_cache = None
     _manifesto_cache = None
     _datas_cache = None
     _camadas_datasets.clear()
@@ -92,7 +86,7 @@ def modo_instalado() -> bool:
 
 def _obter_dataset_lotes() -> ds.Dataset:
     """Obtém o dataset de lotes mantido em cache de módulo sem carregar os dados na memória."""
-    global _dataset_lotes, _dataset_lotes_path, _coluna_logradouro_norm, _logradouros_unicos_cache
+    global _dataset_lotes, _dataset_lotes_path
     pasta = pasta_dados()
     parquet = pasta / "lotes.parquet"
     if parquet.exists():
@@ -107,10 +101,6 @@ def _obter_dataset_lotes() -> ds.Dataset:
         else:
             _dataset_lotes = ds.dataset(arquivos, schema=lotes_wfs.ESQUEMA, format="parquet")
         _dataset_lotes_path = chave
-        # novos quadrados: os índices de rua guardados em memória deixam de valer
-        _coluna_logradouro_norm = None
-        _logradouros_unicos_cache = None
-        _lotes_por_logradouro_cache.clear()
     return _dataset_lotes
 
 
@@ -149,13 +139,6 @@ def garantir_area(bbox: tuple[float, float, float, float], folga_m: float = 300.
     return len(faltam)
 
 
-def _obter_coluna_logradouro_norm() -> pa.ChunkedArray:
-    """Obtém e mantém em cache em memória a coluna logradouro_norm do dataset de lotes."""
-    global _coluna_logradouro_norm
-    if _coluna_logradouro_norm is None:
-        dataset = _obter_dataset_lotes()
-        _coluna_logradouro_norm = dataset.to_table(columns=["logradouro_norm"])["logradouro_norm"]
-    return _coluna_logradouro_norm
 
 
 def _linha_para_lote(row: dict[str, Any]) -> LoteCadastro:
@@ -273,37 +256,6 @@ def lotes_por_ids(ids: list[str]) -> dict[str, LoteCadastro]:
     tabela = dataset.to_table(filter=ds.field("cd_identificador").isin(valores))
     lotes = [_linha_para_lote(row) for row in tabela.to_pylist()]
     return {l.cd_identificador: l for l in lotes}
-
-
-def lotes_por_logradouro(logradouro_norm: str) -> list[LoteCadastro]:
-    """Busca lotes por igualdade exata na coluna logradouro_norm usando índice em memória."""
-    if logradouro_norm in _lotes_por_logradouro_cache:
-        return _lotes_por_logradouro_cache[logradouro_norm]
-
-    coluna = _obter_coluna_logradouro_norm()
-    dataset = _obter_dataset_lotes()
-    posicoes = pc.indices_nonzero(pc.equal(coluna, logradouro_norm))
-    if len(posicoes) == 0:
-        _lotes_por_logradouro_cache[logradouro_norm] = []
-        return []
-
-    tabela = dataset.take(posicoes)
-    resultado = [_linha_para_lote(row) for row in tabela.to_pylist()]
-    _lotes_por_logradouro_cache[logradouro_norm] = resultado
-    return resultado
-
-
-def logradouros_unicos() -> list[str]:
-    """Retorna a lista ordenada de nomes normalizados de logradouro distintos com cache em memória."""
-    global _logradouros_unicos_cache
-    if _logradouros_unicos_cache is not None:
-        return _logradouros_unicos_cache
-
-    coluna = _obter_coluna_logradouro_norm()
-    unicos = pc.unique(coluna).to_pylist()
-    resultado = sorted([str(x) for x in unicos if x is not None and str(x).strip() != ""])
-    _logradouros_unicos_cache = resultado
-    return resultado
 
 
 def lotes_no_bbox(

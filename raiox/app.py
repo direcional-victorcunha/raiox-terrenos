@@ -1,4 +1,4 @@
-"""Fachada JS-Python exposta ao pywebview no aplicativo Raio-X de Terrenos SP.
+"""Fachada JS-Python exposta ao pywebview no aplicativo Raio-X São Paulo Capital.
 
 A classe `Api` não tem regra de negócio: cada método chama a aba dona da ação dentro do
 envelope `_executar`, que devolve `{"ok": True, ...}` ou, em qualquer exceção,
@@ -16,6 +16,7 @@ from typing import Any, Callable, Mapping, Protocol
 
 import webview
 
+from raiox import atualizacao_programa
 from raiox.abas.comum import Comum, ErroUsuario
 from raiox.abas.lote import AbaLote
 from raiox.abas.prospectar import AbaProspectar
@@ -40,6 +41,7 @@ class Api:
         self._lote = AbaLote(self._comum)
         self._prospectar = AbaProspectar(self._comum)
         self._simulador = AbaSimulador(self._comum)
+        self._trava_programa = threading.Lock()
 
     def set_window(self, window: webview.Window) -> None:
         self._comum.set_window(window)
@@ -102,6 +104,12 @@ class Api:
     def foco_limpar(self) -> dict[str, Any]:
         return self._executar(self._comum, "tirar o terreno do foco", self._comum.limpar_foco)
 
+    def regras_fontes(self) -> dict[str, Any]:
+        """Regras urbanísticas do motor com lei, link, interpretação e selo de confiança."""
+        from raiox.urbanismo import fontes
+
+        return self._executar(self._comum, "listar as regras e fontes", lambda: {"regras": fontes.lista()})
+
     def lista_camadas(self) -> dict[str, Any]:
         return self._executar(self._comum, "listar as camadas", self._comum.lista_camadas)
 
@@ -112,6 +120,36 @@ class Api:
             lambda: self._comum.camadas_mapa(bbox, ids, zoom),
             trava=self._comum._trava_mapa,
         )
+
+    def isocronas_estado(self) -> dict[str, Any]:
+        return self._executar(self._comum, "ler o estado das isócronas", self._comum.isocronas_estado)
+
+    def isocronas_preparar(self) -> dict[str, Any]:
+        return self._executar(self._comum, "montar o mapa de ruas", self._comum.isocronas_preparar)
+
+    def isocronas_parar(self) -> dict[str, Any]:
+        return self._executar(self._comum, "parar a montagem do mapa de ruas", self._comum.isocronas_parar)
+
+    def isocronas_gerar(self, lon: float, lat: float, modo: str, minutos: list[int]) -> dict[str, Any]:
+        return self._executar(
+            self._comum, "gerar as isócronas", lambda: self._comum.isocronas_gerar(lon, lat, modo, minutos)
+        )
+
+    def exportacoes_listar(self) -> dict[str, Any]:
+        return self._executar(self._comum, "listar as exportações", self._comum.exportacoes_listar)
+
+    def exportacoes_abrir(self, nome: str) -> dict[str, Any]:
+        return self._executar(self._comum, "abrir o arquivo", lambda: self._comum.exportacoes_abrir(nome))
+
+    def registrar_erro_tela(self, aba: str, mensagem: str, pilha: str) -> dict[str, Any]:
+        """Erro de JavaScript na tela: vai para o raiox.log com a pilha (a faixa vermelha não diz a linha)."""
+        try:
+            self._comum.registrar_erro(
+                f"tela:{str(aba)[:30]}", "erro de tela", RuntimeError(str(mensagem)[:500] + chr(10) + str(pilha)[:3000])
+            )
+        except OSError:
+            pass
+        return {"ok": True}
 
     def copiar_texto(self, texto: str) -> dict[str, Any]:
         return self._executar(self._comum, "copiar o texto", lambda: self._comum.copiar_texto(texto))
@@ -125,16 +163,39 @@ class Api:
         except Exception:  # só alimenta a faixa de progresso; nunca atrapalha a tela
             return {"ok": True, "ativo": False}
 
+    def cidade_baixar(self) -> dict[str, Any]:
+        return self._executar(self._comum, "baixar a cidade inteira", self._comum.cidade_baixar)
+
+    def cidade_parar(self) -> dict[str, Any]:
+        return self._executar(self._comum, "parar o download da cidade", self._comum.cidade_parar)
+
+    def cidade_estado(self) -> dict[str, Any]:
+        try:  # sem trava: a tela consulta enquanto o download roda
+            return {"ok": True, **self._comum.cidade_estado()}
+        except Exception as exc:
+            return {"ok": False, "erro": str(exc)}
+
     def dados_estado(self) -> dict[str, Any]:
         return self._executar(self._comum, "ver a idade dos dados", self._comum.dados_estado)
 
+    # Trava própria: olhar o GitHub (até 5 s) não pode segurar as outras ações da tela.
     def programa_verificar(self) -> dict[str, Any]:
-        return self._executar(self._comum, "ver se há versão nova", self._comum.programa_verificar)
+        return self._executar(
+            self._comum, "ver se há versão nova", self._comum.programa_verificar, trava=self._trava_programa
+        )
+
+    def programa_estado(self) -> dict[str, Any]:
+        return self._executar(
+            self._comum, "ver o download da versão nova", self._comum.programa_estado, trava=self._trava_programa
+        )
 
     def programa_atualizar(self) -> dict[str, Any]:
         return self._executar(
-            self._comum, "atualizar o programa", self._comum.programa_atualizar, trava=self._comum._trava_mapa
+            self._comum, "atualizar o programa", self._comum.programa_atualizar, trava=self._trava_programa
         )
+
+    def programa_fechar(self) -> dict[str, Any]:
+        return self._executar(self._comum, "fechar o programa", self._comum.programa_fechar, trava=self._trava_programa)
 
     def dados_atualizar(self) -> dict[str, Any]:
         return self._executar(
@@ -264,15 +325,6 @@ class Api:
             lambda: self._prospectar.desenho(vertices, nome, self._comum.definir_premissas(premissas)),
         )
 
-    def prospectar_faixa(
-        self, texto: str, largura_m: float | int | str, premissas: Mapping[str, Any]
-    ) -> dict[str, Any]:
-        return self._executar(
-            self._prospectar,
-            "calcular a faixa ao longo da rua",
-            lambda: self._prospectar.faixa(texto, largura_m, self._comum.definir_premissas(premissas)),
-        )
-
     def prospectar_faixa_marechal_tito(self, premissas: Mapping[str, Any]) -> dict[str, Any]:
         return self._executar(
             self._prospectar,
@@ -370,7 +422,7 @@ class Api:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Raio-X de Terrenos SP")
+    parser = argparse.ArgumentParser(description="Raio-X São Paulo Capital")
     parser.add_argument(
         "--autoteste",
         action="store_true",
@@ -389,12 +441,19 @@ def main() -> None:
         diagnostico.main()
         return
 
+    # Versão nova já baixada e conferida: troca agora, antes de abrir a janela (o script reabre o programa).
+    if not args.autoteste and atualizacao_programa.troca_pendente():
+        return
+
+    if args.autoteste:
+        # O autoteste nunca vai ao GeoSampa (a prefeitura bloqueia quem pede demais): usa só os dados em disco.
+        os.environ.setdefault("RAIOX_SEM_REDE", "1")
     api = Api(autoteste=args.autoteste)
     index_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "index.html")
     # Abre maximizada: com o Windows em 125% ou 150% uma janela fixa de 1400×900 passava do
     # monitor e cortava a tela (29/10). O layout se ajusta à área que sobrar.
     window = webview.create_window(
-        "Raio-X de Terrenos SP",
+        "Raio-X São Paulo Capital",
         index_path,
         js_api=api,
         maximized=True,

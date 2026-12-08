@@ -141,7 +141,7 @@ def ca_do_lote(
         zeup_map = {"ZEUP": "ZEU", "ZEUPa": "ZEUa"}
         zona = zeup_map.get(zona, zona)
 
-    if premissas.acesso_via_estreita or premissas.vila:
+    if premissas.acesso_via_estreita or premissas.vila or premissas.rua_sem_saida:
         lote_motor = Lote(
             sql="",
             area_m2=area_m2,
@@ -149,6 +149,7 @@ def ca_do_lote(
             mapa_base="L18081",
             via_acesso_largura_m=10.0 if premissas.acesso_via_estreita else None,
             vila=premissas.vila,
+            acesso_unica_frente_rua_sem_saida=premissas.rua_sem_saida,
             zeup_ativada=premissas.zeup_ativada,
             zem_ca4=premissas.zem_ca4,
         )
@@ -159,9 +160,11 @@ def ca_do_lote(
                     avisos.append(
                         f"Zona rebaixada de {zona} para {zona_efetiva} por acesso em via de até 10 m"
                     )
+                elif al.codigo == "RUA_SEM_SAIDA":
+                    avisos.append(f"Zona rebaixada de {zona} para {zona_efetiva}: {al.msg}")
                 elif al.codigo == "VILA":
                     avisos.append(
-                        f"Zona rebaixada de {zona} para {zona_efetiva} por vila reconhecida (art. 64 VI)"
+                        f"Zona rebaixada de {zona} para {zona_efetiva} por vila reconhecida (Lei 18.081/2024, art. 3º II)"
                     )
                 elif al.codigo not in ("ACESSO_NAO_INFORMADO",):
                     avisos.append(al.msg)
@@ -194,9 +197,14 @@ def ca_do_lote(
     )
     ca_teto = float(limites.ca_teto)
 
-    texto = texto_multiplicador(premissas)
-    if texto is not None:
-        avisos.append(texto)
+    if limites.zona.startswith("ZEIS") and premissas.regime in ("EHIS", "EHMP"):
+        avisos.append(
+            f"CA de {premissas.regime} em ZEIS: valor do Quadro 2 do Decreto 63.728/2024, sem multiplicador."
+        )
+    else:
+        texto = texto_multiplicador(premissas)
+        if texto is not None:
+            avisos.append(texto)
 
     return ca_teto, cp_max, avisos
 

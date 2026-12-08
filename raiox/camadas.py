@@ -1,4 +1,4 @@
-"""Definições e regras de camadas territoriais do Raio-X de Terrenos SP."""
+"""Definições e regras de camadas territoriais do Raio-X São Paulo Capital."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -38,6 +38,7 @@ REGRAS: tuple[RegraCamada, ...] = (
         teste=None,
         limiar=None,
         origem_do_limiar="",
+        atributo_medida=("cd_zoneamento_perimetro",),
     ),
     RegraCamada(
         id="alta_tensao",

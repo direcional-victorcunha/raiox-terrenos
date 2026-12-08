@@ -1,9 +1,15 @@
-// Aba "Raio-X do lote": o terreno em foco no SEU QUARTEIRÃO (lotes da mesma quadra, mapa enquadrado
-// e travado nela), com retiradas e restrições desenhadas, e os cartões à direita: VGV potencial
-// com a conta, zona e área (cadastro × desenho), farol, uso e porte, retiradas e saídas.
-// Sem foco, a busca por SQL/endereço/KMZ continua aqui (e põe o lote achado em foco).
+// Aba "Raio-X do lote": o terreno escolhido no SEU QUARTEIRÃO (lotes da mesma quadra, mapa enquadrado
+// e travado nela), com retiradas e restrições desenhadas. Layout v3: painel esquerdo flutuante
+// com busca, características do terreno, retiradas e base do VGV; painel direito flutuante
+// com o resultado (VGV, passos, zona e área, farol e saídas).
 (function () {
   "use strict";
+  if (!document.querySelector('link[href*="lote.css"]')) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "abas/lote.css";
+    document.head.appendChild(link);
+  }
   const { el, fmt, COR, formatarSQL, mostrarMsg, esconderMsg, chamar, carregandoLinha, listaOpcoes } = window.RaioX;
   const focoComum = window.RaioX.foco;
 
@@ -31,6 +37,8 @@
     const textareaResumo = $("lt-textarea-resumo");
     const modalCroqui = $("modal-croqui");
     const modalCorpo = $("modal-croqui-corpo");
+    const painelDireito = $("lt-cartoes");
+    const gradeLote = ctx.raiz.querySelector(".grade-lote");
 
     const mapa = window.RaioX.criarMapa(ctx, "lt", []);
 
@@ -53,6 +61,150 @@
       const p = window.RaioX.premissas.atuais();
       if (!p) throw new Error("as premissas ainda não foram lidas; aguarde a ponte com o Python");
       return p;
+    }
+
+    // --- Cartões e utilitários ---
+    function bloco(titulo) {
+      const b = el("div", "bloco");
+      if (titulo) b.appendChild(el("h3", null, titulo));
+      return b;
+    }
+
+    function dl(pares) {
+      const lista = el("dl", "dl");
+      for (const [rot, val, cls] of pares) {
+        lista.appendChild(el("dt", null, rot));
+        lista.appendChild(el("dd", cls || null, val));
+      }
+      return lista;
+    }
+
+    function passo(passos, sufixo) {
+      return (passos || []).find((p) => typeof p === "string" && p.trim().endsWith(sufixo)) || "";
+    }
+
+    function opcaoBase(valor, texto, atual) {
+      const rotulo = el("label", "chk");
+      const radio = el("input");
+      radio.type = "radio";
+      radio.name = "lt_base_vgv";
+      radio.value = valor;
+      radio.checked = atual === valor;
+      radio.addEventListener("change", ctx.proteger(() => (radio.checked ? window.RaioX.premissas.alterar({ base_vgv: valor }, true) : undefined)));
+      rotulo.appendChild(radio);
+      rotulo.appendChild(el("span", null, texto));
+      return rotulo;
+    }
+
+    // --- Layout v3: montagem dos painéis flutuantes (esquerdo e direito) ---
+    painelDireito.classList.add("vidro", "lt-painel-dir");
+    let cabDir = painelDireito.querySelector(".cab");
+    if (!cabDir) {
+      cabDir = el("div", "cab");
+      cabDir.appendChild(el("span", null, "Raio-X do terreno"));
+      const setaDir = el("button", "bt-seta", "▶");
+      setaDir.type = "button";
+      setaDir.title = "Suprimir / expandir painel de resultados";
+      setaDir.setAttribute("aria-expanded", "true");
+      setaDir.addEventListener("click", () => {
+        const rec = !painelDireito.classList.contains("recolhido");
+        painelDireito.classList.toggle("recolhido", rec);
+        setaDir.textContent = rec ? "◀" : "▶";
+        setaDir.setAttribute("aria-expanded", rec ? "false" : "true");
+      });
+      cabDir.appendChild(setaDir);
+      painelDireito.insertBefore(cabDir, painelDireito.firstChild);
+    }
+
+    const painelEsquerdo = el("aside", "painel vidro lt-painel-esq");
+    painelEsquerdo.id = "lt-painel-esquerdo";
+    painelEsquerdo.setAttribute("aria-label", "Terreno e características");
+
+    const cabEsq = el("div", "cab");
+    cabEsq.appendChild(el("span", null, "Terreno"));
+    const setaEsq = el("button", "bt-seta", "◀");
+    setaEsq.type = "button";
+    setaEsq.title = "Suprimir / expandir painel do terreno";
+    setaEsq.setAttribute("aria-expanded", "true");
+    setaEsq.addEventListener("click", () => {
+      const rec = !painelEsquerdo.classList.contains("recolhido");
+      painelEsquerdo.classList.toggle("recolhido", rec);
+      setaEsq.textContent = rec ? "▶" : "◀";
+      setaEsq.setAttribute("aria-expanded", rec ? "false" : "true");
+    });
+    cabEsq.appendChild(setaEsq);
+    painelEsquerdo.appendChild(cabEsq);
+
+    // 1. Busca (SQL ou KMZ) e composição
+    const blocoBusca = inputBusca.closest(".bloco");
+    if (blocoBusca) painelEsquerdo.appendChild(blocoBusca);
+    painelEsquerdo.appendChild(composicaoEl);
+
+    // 2. Características do terreno (três checkboxes que espelham as premissas)
+    const blocoCaract = el("div", "bloco grupo lt-caracteristicas");
+    blocoCaract.appendChild(el("h3", null, "Características do terreno"));
+
+    const chkVia = el("input");
+    chkVia.type = "checkbox";
+    chkVia.id = "lt-chk-via-estreita";
+    const lblVia = el("label", "chk");
+    lblVia.appendChild(chkVia);
+    lblVia.appendChild(el("span", null, "Acesso por via de até 10 m"));
+    blocoCaract.appendChild(lblVia);
+
+    const chkVila = el("input");
+    chkVila.type = "checkbox";
+    chkVila.id = "lt-chk-vila";
+    const lblVila = el("label", "chk");
+    lblVila.appendChild(chkVila);
+    lblVila.appendChild(el("span", null, "Vila"));
+    blocoCaract.appendChild(lblVila);
+
+    const chkSemSaida = el("input");
+    chkSemSaida.type = "checkbox";
+    chkSemSaida.id = "lt-chk-rua-sem-saida";
+    const lblSemSaida = el("label", "chk");
+    lblSemSaida.title = "Lei 18.081/2024, art. 3º II: em zona de eixo, lote com única frente para rua sem saída de até 12 m usa parâmetros de ZPR";
+    lblSemSaida.appendChild(chkSemSaida);
+    lblSemSaida.appendChild(el("span", null, "Única frente para rua sem saída"));
+    blocoCaract.appendChild(lblSemSaida);
+
+    chkVia.addEventListener("change", ctx.proteger(() => window.RaioX.premissas.alterar({ acesso_via_estreita: chkVia.checked }, true)));
+    chkVila.addEventListener("change", ctx.proteger(() => window.RaioX.premissas.alterar({ vila: chkVila.checked }, true)));
+    chkSemSaida.addEventListener("change", ctx.proteger(() => window.RaioX.premissas.alterar({ rua_sem_saida: chkSemSaida.checked }, true)));
+
+    painelEsquerdo.appendChild(blocoCaract);
+
+    // 3. Retiradas do lote (movidas do painel direito)
+    const blocoRetirar = $("lt-retirar-bloco");
+    if (blocoRetirar) painelEsquerdo.appendChild(blocoRetirar);
+
+    // 4. Base do VGV (movida do painel direito)
+    const blocoBaseVgv = el("div", "bloco grupo lt-base-vgv");
+    blocoBaseVgv.appendChild(el("h3", null, "Base do VGV"));
+    blocoBaseVgv.appendChild(opcaoBase("referencia_ca", "Área do cadastro (referência do CA)", "referencia_ca"));
+    blocoBaseVgv.appendChild(opcaoBase("liquida", "Área líquida (após retiradas)", "referencia_ca"));
+    blocoBaseVgv.appendChild(el("p", "nota", "Pela pesquisa (PDE art. 81), o melhoramento viário não reduz o CA; confira no Diário Oficial."));
+    painelEsquerdo.appendChild(blocoBaseVgv);
+
+    if (gradeLote && painelDireito) {
+      gradeLote.insertBefore(painelEsquerdo, painelDireito);
+    }
+
+    function sincronizarCaracteristicas() {
+      const p = window.RaioX.premissas.atuais();
+      if (!p) return;
+      chkVia.checked = Boolean(p.acesso_via_estreita);
+      chkVila.checked = Boolean(p.vila);
+      chkSemSaida.checked = Boolean(p.rua_sem_saida);
+    }
+
+    function sincronizarBaseVgv() {
+      const p = window.RaioX.premissas.atuais();
+      if (!p) return;
+      blocoBaseVgv.querySelectorAll('input[name="lt_base_vgv"]').forEach((r) => {
+        r.checked = r.value === p.base_vgv;
+      });
     }
 
     // --- Mapa: só o quarteirão, enquadrado e travado ---
@@ -91,7 +243,7 @@
         style: estiloQuadra,
         onEachFeature: (f, layer) => {
           const p = f.properties;
-          layer.bindTooltip(p.sql + " · " + p.endereco + " · " + fmt.inteiro.format(p.area_m2) + " m²" + (p.aberto ? " (aberto)" : " · clique para pôr em foco"), { sticky: true });
+          layer.bindTooltip(p.sql + " · " + p.endereco + " · " + fmt.inteiro.format(p.area_m2) + " m²" + (p.aberto ? " (aberto)" : " · clique para escolher este terreno"), { sticky: true });
           if (!p.aberto) layer.on("click", ctx.proteger(() => escolher(p.cd_identificador)));
         }
       }).addTo(mapa.map);
@@ -113,43 +265,10 @@
       const lote = res.resultado.lote;
       const n = res.quarteirao_geojson.features.length;
       dicaEl.textContent = "Quadra " + lote.setor + "." + lote.quadra + ": " + fmt.inteiro.format(n) + (n === 1 ? " lote" : " lotes") +
-        ". Só o quarteirão do terreno em foco; clique num vizinho para pô-lo em foco. Para o entorno, use “Ver entorno” na barra do foco.";
+        ". Só o quarteirão do terreno escolhido; clique num vizinho para escolhê-lo. Para ver o entorno, volte ao Mapa e calcule o círculo.";
       // Restrições presentes no lote: liga as camadas delas no mapa.
       const ids = (res.resultado.sinais || []).filter((s) => s.presente).map((s) => mapa.idDaCamadaPeloRotulo(s.rotulo)).filter(Boolean);
       return mapa.ligarSomente(ids);
-    }
-
-    // --- Cartões ---
-    function bloco(titulo) {
-      const b = el("div", "bloco");
-      if (titulo) b.appendChild(el("h3", null, titulo));
-      return b;
-    }
-
-    function dl(pares) {
-      const lista = el("dl", "dl");
-      for (const [rot, val, cls] of pares) {
-        lista.appendChild(el("dt", null, rot));
-        lista.appendChild(el("dd", cls || null, val));
-      }
-      return lista;
-    }
-
-    function passo(passos, sufixo) {
-      return (passos || []).find((p) => typeof p === "string" && p.trim().endsWith(sufixo)) || "";
-    }
-
-    function opcaoBase(valor, texto, atual) {
-      const rotulo = el("label", "chk");
-      const radio = el("input");
-      radio.type = "radio";
-      radio.name = "lt_base_vgv";
-      radio.value = valor;
-      radio.checked = atual === valor;
-      radio.addEventListener("change", ctx.proteger(() => (radio.checked ? window.RaioX.premissas.alterar({ base_vgv: valor }, true) : undefined)));
-      rotulo.appendChild(radio);
-      rotulo.appendChild(el("span", null, texto));
-      return rotulo;
     }
 
     function renderizarRaioX(res) {
@@ -212,25 +331,30 @@
         for (const x of area.retiradas) lista.appendChild(el("li", null, (x.rotulo || x.camada) + ": " + (x.area_m2 > 0 ? "– " + fmt.inteiro.format(x.area_m2) + " m²" : "0 m²")));
         zonaArea.appendChild(lista);
       }
-      const base = el("div", "chave-vgv");
-      base.appendChild(el("span", "sub", "Base do VGV"));
-      base.appendChild(opcaoBase("referencia_ca", "área do cadastro (referência do CA)", p.base_vgv));
-      base.appendChild(opcaoBase("liquida", "área líquida (após retiradas)", p.base_vgv));
-      base.appendChild(el("p", "nota", "Pela pesquisa (PDE art. 81), o melhoramento viário não reduz o CA; confira no Diário Oficial."));
-      zonaArea.appendChild(base);
       frag.appendChild(zonaArea);
 
       const farol = bloco("Farol de restrições");
       const lista = el("div", "farol");
       const sinais = r.sinais || [];
-      for (const s of [...sinais.filter((x) => x.presente), ...sinais.filter((x) => !x.presente)]) {
+      const itemFarol = (s) => {
         const item = el("div", "farol-item");
         item.appendChild(el("span", s.presente ? "sem presente" : "sem"));
         const corpo = el("div");
         corpo.appendChild(el("div", null, (s.rotulo || "") + (s.medida ? " · " + s.medida : "")));
         if (s.fonte) corpo.appendChild(el("div", "farol-fonte", s.fonte));
         item.appendChild(corpo);
-        lista.appendChild(item);
+        return item;
+      };
+      const presentes = sinais.filter((x) => x.presente), ausentes = sinais.filter((x) => !x.presente);
+      for (const s of presentes) lista.appendChild(itemFarol(s));
+      if (!presentes.length) lista.appendChild(el("p", "nota", "Nenhuma restrição com ocorrência na base baixada."));
+      if (ausentes.length) {
+        const resto = el("details", "farol-resto");
+        resto.appendChild(el("summary", null, fmt.inteiro.format(ausentes.length) + (ausentes.length === 1 ? " restrição sem ocorrência ▸" : " restrições sem ocorrência ▸")));
+        const sub = el("div", "farol");
+        for (const s of ausentes) sub.appendChild(itemFarol(s));
+        resto.appendChild(sub);
+        lista.appendChild(resto);
       }
       farol.appendChild(lista);
       farol.appendChild(el("p", "nota", "“Não encontrado” quer dizer que não consta na base baixada, não que não exista. As restrições presentes aparecem no mapa."));
@@ -261,10 +385,10 @@
 
     function renderizarComposicao() {
       composicaoEl.replaceChildren();
-      const busca = window.RaioX.instalado ? "SQL ou KMZ" : "SQL, endereço ou KMZ";
+      const busca = "SQL ou KMZ";
       rotuloBusca.textContent = foco ? "Buscar outro terreno (" + busca + ")" : busca + " do terreno";
       if (!foco || foco.ids.length < 2) return;
-      const b = bloco((foco.tipo === "dupla" ? "Dupla" : "Trinca") + " em foco: o Raio-X é de um lote por vez");
+      const b = bloco((foco.tipo === "dupla" ? "Dupla" : "Trinca") + " escolhida: o Raio-X é de um lote por vez");
       const linha = el("div", "composicao");
       foco.ids.forEach((cd, i) => {
         const bt = el("button", "bt", foco.sql.split(" + ")[i] || cd);
@@ -353,7 +477,7 @@
       foco = focoComum.atual();
       renderizarComposicao();
       if (!foco) {
-        semLote("Nenhum terreno em foco. Escolha um lote no Prospectar (clique no mapa ou numa linha da tabela) ou busque acima.");
+        semLote("Nenhum terreno escolhido. Escolha um lote no Prospectar (clique no mapa ou numa linha da tabela) ou busque ao lado.");
         return Promise.resolve();
       }
       if (sub >= foco.ids.length) sub = 0;
@@ -513,14 +637,21 @@
       inputArquivo.value = "";
       if (arq) await carregarArquivo(arq);
     }));
+    btnSimular.title = "Abre o Simulador com o terreno escolhido (área líquida com as retiradas marcadas)";
     btnSimular.addEventListener("click", ctx.proteger(() => window.RaioX.ativarAba("simulador")));
 
     habilitarSaidas(false);
 
     return {
-      aoPonteProntas: () => montarRetiradas(),
+      aoPonteProntas() {
+        sincronizarCaracteristicas();
+        sincronizarBaseVgv();
+        return montarRetiradas();
+      },
       aoMudarPremissas(motivo) {
         sincronizarRetiradas();
+        sincronizarCaracteristicas();
+        sincronizarBaseVgv();
         if (motivo !== "alteracao" || !aberto) return undefined;
         return executar("Recalculando com as premissas novas…", "lote_recalcular", [premissasOuErro()], null);
       },
@@ -534,6 +665,8 @@
       aoAtivar() {
         mapa.invalidar();
         travarNaQuadra();
+        sincronizarCaracteristicas();
+        sincronizarBaseVgv();
         if (pendente) return carregarFoco();
         return carga || Promise.resolve();
       },

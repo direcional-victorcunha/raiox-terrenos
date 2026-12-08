@@ -1,5 +1,5 @@
 // Aba "Prospectar": passos à esquerda (1 área de busca · 2 meta · 3 filtros e triagem), mapa com a
-// barra de ferramentas (Escolher lote [L] · Marcar raio [R] · Desenhar área [D]: clicar e ir),
+// barra de ferramentas (Escolher lote [L] · Marcar raio [R] · Isócrona [I] · Desenhar área [D]: clicar e ir),
 // detalhe à direita e resultados embaixo (contadores, modo, tabela paginada do Python, CSV, KMZ).
 // A tela não calcula nada: mostra o que vem do Python. O estado desta aba é só dela; só o
 // terreno em foco (RaioX.foco) é compartilhado com as outras abas.
@@ -9,12 +9,34 @@
   const focoComum = window.RaioX.foco;
 
   const ROTULO_TIPO = { lote: "Lote", dupla: "Dupla", trinca: "Trinca" };
-  const TECLAS = { l: "lote", r: "raio", d: "desenho" };
+  const TECLAS = { l: "lote", r: "raio", i: "isocrona", d: "desenho" };
   const DICAS = {
-    lote: "Clique num lote para escolhê-lo (ele vai para o foco).",
+    lote: "Clique num lote para escolhê-lo.",
     raio: "Clique no mapa para marcar o centro; arraste ou mude o raio para refazer.",
+    isocrona: "Clique no mapa para marcar a origem (ou arraste o marcador). Mostra até onde se chega em 15, 30 e 1 h, sem trânsito real.",
     desenho: "Clique os cantos da área. Duplo clique ou “Fechar e calcular” termina."
   };
+  // Colunas da lista de candidatos. padrao: aparece sempre; opcional: liga no menu "Colunas ▾".
+  // "Escondido por" aparece sozinha quando os escondidos estão na lista.
+  const COLUNAS = [
+    { id: "cmp", rot: "☆", ordem: null, titulo: "Marcar para comparar" },
+    { id: "tipo", rot: "Tipo", ordem: "tipo" },
+    { id: "endereco", rot: "Endereço · SQL", ordem: "endereco" },
+    { id: "zona", rot: "Zona", ordem: "zonas" },
+    { id: "area", rot: "Área (m²)", ordem: "area_m2", n: true },
+    { id: "ca", rot: "CA", ordem: "ca", n: true },
+    { id: "atratividade", rot: "Atrat. ⓘ", ordem: "atratividade", n: true, titulo: "Atratividade (0–100) = Subaproveitamento (35) + Uso atual (25) + Formato genérico (25) + Nº de lotes (15). Desempate por VGV. Passe o mouse na nota para ver o detalhe." },
+    { id: "vgv", rot: "VGV potencial", ordem: "vgv", n: true },
+    { id: "pct_meta", rot: "% da meta", ordem: "pct_meta", n: true, titulo: "Quanto o VGV potencial representa da meta (100% = bate a meta)" },
+    { id: "estacao", rot: "Estação · dist.", ordem: "dist_estacao_m" },
+    { id: "alertas", rot: "Alertas", ordem: "uso_porte", titulo: "⚠ = bloqueio de uso e porte (motor antigo) · demais = restrições presentes" },
+    { id: "computavel", rot: "Computável (m²)", ordem: "area_computavel_m2", n: true, opcional: true },
+    { id: "unidades", rot: "Unid. (est.)", ordem: "unidades", n: true, opcional: true },
+    { id: "uso", rot: "Uso", ordem: "uso", opcional: true },
+    { id: "construido", rot: "% construído", ordem: "pct_construido", n: true, opcional: true },
+    { id: "escondido_por", rot: "Escondido por", ordem: "escondido_por", auto: true }
+  ];
+  const CHAVE_COLUNAS = "raiox_colunas_candidatos";
   const RAIO_MIN = 100, RAIO_MAX = 5000;
   const ZOOM_MIN_TODOS = 15;
   const POR_PAGINA = 100;
@@ -37,6 +59,8 @@
 
   function iniciar(ctx) {
     const $ = ctx.$;
+    let telaPronta = false;       // a etapa/fluxo só mexe na tela depois de tudo montado
+    const btnVerLista = $("pr-ver-lista");
     const elMapa = $("pr-mapa");
     const botoesFerramenta = ctx.raiz.querySelectorAll(".ferr button[data-ferramenta]");
     const dicaTexto = $("pr-dica-texto");
@@ -45,6 +69,12 @@
     const inputRaio = $("pr-raio");
     const raioKm2 = $("pr-raio-km2");
     const desenhoControle = $("pr-desenho-controle");
+    const isoControle = $("pr-iso-controle");
+    const isoModo = $("pr-iso-modo");
+    const isoLimpar = $("pr-iso-limpar");
+    const isoProspTempo = $("pr-iso-prospectar-tempo");
+    const isoProspectar = $("pr-iso-prospectar");
+    const isoInfo = $("pr-iso-info");
     const btnDesfazerPonto = $("pr-btn-desfazer-ponto");
     const btnLimparDesenho = $("pr-btn-limpar-desenho");
     const inputDesenhoNome = $("pr-desenho-nome");
@@ -64,10 +94,6 @@
     const btnExcluirRegiao = $("pr-btn-excluir-regiao");
     const confirmaExcluir = $("pr-excluir-confirma");
     const textoExcluir = $("pr-excluir-texto");
-    const inputRua = $("pr-faixa-rua");
-    const inputLargura = $("pr-faixa-largura");
-    const btnFaixa = $("pr-btn-faixa");
-    const faixaSugestoes = $("pr-faixa-sugestoes");
     const inputArquivo = $("pr-arquivo-kmz");
     const btnKmz = $("pr-btn-kmz");
     // Passos 2 e 3 (premissas comuns, editadas aqui)
@@ -91,9 +117,16 @@
     const setaResultados = $("pr-seta-resultados");
     const detalheEl = $("pr-detalhe");
     const contadores = ctx.raiz.querySelectorAll(".contadores .filtro[data-tipo]");
+    const totalSegmento = ctx.raiz.querySelector(".contadores b[data-total]");
+    const cartaoArea = $("pr-cartao-area");
+    const caMeta = $("pr-ca-meta"), caComp = $("pr-ca-comp"), caEsc = $("pr-ca-esc");
+    const dicaEl = $("pr-dica");
+    const popColunas = $("pr-colunas-pop");
+    const btnFiltrosN = $("pr-filtros-n");
     const selZona = $("pr-filtro-zona");
     const selUso = $("pr-filtro-uso");
-    const botoesModo = ctx.raiz.querySelectorAll(".modo button[data-modo]");
+    const chkVert = $("pr-filtro-vert");
+    const chipOutros = $("pr-chip-outros");
     const chkVerTodas = $("pr-ver-todas");
     const rotuloVerTodas = $("pr-ver-todas-rotulo");
     const btnPagAnt = $("pr-pag-ant");
@@ -103,9 +136,62 @@
     const btnKmzEntorno = $("pr-btn-kmz-entorno");
     const msgEntorno = $("pr-entorno-msg");
     const corpoTabela = $("pr-tabela-corpo");
-    const cabecalhos = ctx.raiz.querySelectorAll("#pr-tabela-cabecalho th");
+    const linhaCabecalho = $("pr-tabela-cabecalho");
+    let cabecalhos = [];
+    let colunasLigadas = new Set();
+    try { colunasLigadas = new Set(JSON.parse(localStorage.getItem(CHAVE_COLUNAS) || "[]")); } catch (e) { colunasLigadas = new Set(); }
 
     const mapa = window.RaioX.criarMapa(ctx, "pr", ["agua", "melhoramento", "alta_tensao"]);
+
+    // Nível de detalhe pelo zoom: de longe, cada candidato vira um ponto (um lote de 30 m some a olho nu);
+    // de perto, o polígono do lote. Sem controle: troca sozinho quando o zoom passa de 14.
+    const ZOOM_PONTOS = 14;
+    function construirPontosCandidatos() {
+      if (camadaPontos) mapa.map.removeLayer(camadaPontos);
+      camadaPontos = null;
+      if (!camadaCandidatos) return;
+      const pts = [];
+      camadaCandidatos.eachLayer((l) => {
+        if (!l.getBounds) return;
+        const c = l.getBounds().getCenter();
+        const cor = (l.options && l.options.fillColor) || COR.lote;
+        const m = L.circleMarker(c, { radius: 5, color: "#ffffff", weight: 1.2, fillColor: cor, fillOpacity: 1 });
+        m.on("click", () => l.fire("click", { latlng: c }));
+        pts.push(m);
+      });
+      camadaPontos = L.layerGroup(pts);
+      ajustarNivelDeDetalhe();
+    }
+    function ajustarNivelDeDetalhe() {
+      if (!camadaCandidatos) return;
+      const longe = mapa.map.getZoom() < ZOOM_PONTOS;
+      const noMapa = (g) => g && mapa.map.hasLayer(g);
+      if (longe) {
+        if (noMapa(camadaCandidatos)) mapa.map.removeLayer(camadaCandidatos);
+        if (camadaPontos && !noMapa(camadaPontos)) camadaPontos.addTo(mapa.map);
+      } else {
+        if (noMapa(camadaPontos)) mapa.map.removeLayer(camadaPontos);
+        if (!noMapa(camadaCandidatos)) camadaCandidatos.addTo(mapa.map);
+      }
+    }
+    mapa.map.on("zoomend", ctx.proteger(ajustarNivelDeDetalhe));
+
+    // Chips de camadas no topo do mapa: espelham as caixas do menu "Camadas" (um clique liga e desliga).
+    const CHIPS_CAMADAS = [["zoneamento", "Zoneamento"], ["alta_tensao", "Alta tensão"], ["agua", "Água"], ["estacoes", "Estações"]];
+    function montarChipsCamadas() {
+      const caixa = $("pr-chips-camadas");
+      caixa.replaceChildren();
+      for (const [id, rotulo] of CHIPS_CAMADAS) {
+        const cx = ctx.raiz.querySelector('#pr-camadas-ver input[data-layer-id="' + id + '"]');
+        if (!cx) continue;
+        const b = el("button", "chip-camada", rotulo);
+        b.type = "button";
+        b.setAttribute("aria-pressed", cx.checked ? "true" : "false");
+        b.addEventListener("click", () => cx.click());
+        cx.addEventListener("change", () => b.setAttribute("aria-pressed", cx.checked ? "true" : "false"));
+        caixa.appendChild(b);
+      }
+    }
 
     function definirPainelRecolhido(painel, botao, recolher, setaAberto, setaFechado) {
       painel.classList.toggle("recolhido", Boolean(recolher));
@@ -115,13 +201,13 @@
     setaPassos.addEventListener("click", () => definirPainelRecolhido(painelPassos, setaPassos, !painelPassos.classList.contains("recolhido"), "◀", "▶"));
     setaDetalhe.addEventListener("click", () => definirPainelRecolhido(painelDetalhe, setaDetalhe, !painelDetalhe.classList.contains("recolhido"), "▶", "◀"));
     setaResultados.addEventListener("click", () => definirPainelRecolhido(painelResultados, setaResultados, !painelResultados.classList.contains("recolhido"), "▼", "▲"));
-    // A tabela recolhida muda de altura conforme a largura (os controles quebram de linha): os cantos do
-    // mapa se afastam pela altura REAL dela, medida aqui, e não por um valor chutado no CSS.
+    btnVerLista.addEventListener("click", ctx.proteger(() => window.RaioX.ativarAba("prospectar", "candidatos")));
+    // Menos informação de uma vez: sem área calculada não há o que listar, então a tabela começa recolhida
+    // e abre sozinha quando a área é calculada.
+    definirPainelRecolhido(painelResultados, setaResultados, true, "▼", "▲");
     const gradeProspectar = ctx.raiz.querySelector(".grade-prospectar");
-    new ResizeObserver(() => {
-      const h = painelResultados.getBoundingClientRect().height;
-      if (h > 0) gradeProspectar.style.setProperty("--ofs-baixo", Math.ceil(h + 12) + "px");
-    }).observe(painelResultados);
+    gradeProspectar.dataset.vista = "mapa";
+    gradeProspectar.dataset.etapa = "inicio";
 
     let ferramenta = "lote";
     let dados = null;             // última resposta do entorno
@@ -129,14 +215,15 @@
     let selecionado = null;       // chave da linha selecionada
     let detalheAtual = null;      // último detalhe mostrado (para o estado "em foco")
     let calculando = false;
+    let idAreaAtual = 0;          // muda a cada área nova (o ✓ de Candidatos zera)
     let contadorArea = 0, contadorTabela = 0, contadorTodos = 0, contadorDetalhe = 0;
-    let camadaArea = null, camadaCandidatos = null, camadaTodos = null, camadaFoco = null;
+    let camadaArea = null, camadaCandidatos = null, camadaTodos = null, camadaFoco = null, camadaPontos = null;
     let timerTodos = null;
     const camadasPorChave = new Map();
     let pontoMarcado = null, marcadorPonto = null, circuloPrevia = null;
     let vertices = [];
     let camadaDesenho = null;
-    const consulta = { modo: "oportunidades", filtro: "todas", ordem: "vgv", decrescente: true, ver_todas: false, pagina: 1, por_pagina: POR_PAGINA, zona: null, uso: null };
+    const consulta = { modo: "oportunidades", filtro: "todas", ordem: "vgv", decrescente: true, ver_todas: false, pagina: 1, por_pagina: POR_PAGINA, zona: null, uso: null, esconder_verticalizados: false };
 
     const msgE = (t, tipo) => mostrarMsg(msgEntorno, t, tipo);
     const limparMsgE = () => esconderMsg(msgEntorno);
@@ -152,10 +239,26 @@
       carregandoEl.classList.toggle("hidden", !texto);
     }
 
+    function atualizarEtapa() {
+      if (!telaPronta) return;
+      const r = dados && dados.resumo ? dados.resumo : null;
+      const n = r ? (r.lotes || 0) + (r.duplas || 0) + (r.trincas || 0) : 0;
+      gradeProspectar.dataset.etapa = dados ? "area" : "inicio";
+      cartaoArea.classList.toggle("hidden", !dados || gradeProspectar.dataset.vista === "candidatos");
+      btnVerLista.textContent = "Ver lista (" + fmt.inteiro.format(n) + ") →";
+      if (r) {
+        caMeta.textContent = fmt.inteiro.format(r.lotes || 0);
+        caComp.textContent = fmt.inteiro.format((r.duplas || 0) + (r.trincas || 0));
+        caEsc.textContent = fmt.inteiro.format(r.escondidos || 0);
+      }
+      window.RaioX.definirFluxo(Boolean(dados), n, idAreaAtual);
+    }
+
     function atualizarBotoes() {
+      atualizarEtapa();
       const f = focoComum.atual();
       btnEntorno.disabled = calculando || !f;
-      for (const b of [btnFaixa, btnMarechal, btnKmz]) b.disabled = calculando;
+      for (const b of [btnMarechal, btnKmz]) b.disabled = calculando;
       btnRegiao.disabled = calculando || !selRegioes.value;
       btnExcluirRegiao.disabled = calculando || !selRegioes.value;
       btnCsv.disabled = calculando || !dados;
@@ -163,15 +266,17 @@
       btnFecharArea.disabled = calculando || vertices.length < 3;
       btnDesfazerPonto.disabled = calculando || !vertices.length;
       btnLimparDesenho.disabled = calculando || !vertices.length;
+      isoProspectar.disabled = calculando || !isoProspTempo.value;
     }
 
     // --- Ferramentas do mapa (clicar e ir) ---
     function escolherFerramenta(f) {
       ferramenta = f;
       botoesFerramenta.forEach((b) => b.setAttribute("aria-pressed", b.dataset.ferramenta === f ? "true" : "false"));
-      elMapa.classList.remove("ferr-lote", "ferr-raio", "ferr-desenho");
+      elMapa.classList.remove("ferr-lote", "ferr-raio", "ferr-isocrona", "ferr-desenho");
       elMapa.classList.add("ferr-" + f);
       if (f === "desenho") mapa.map.doubleClickZoom.disable(); else mapa.map.doubleClickZoom.enable();
+      if (f === "isocrona") carregarEstadoIso();
       atualizarDica();
     }
     botoesFerramenta.forEach((b) => b.addEventListener("click", ctx.proteger(() => escolherFerramenta(b.dataset.ferramenta))));
@@ -193,8 +298,10 @@
 
     function atualizarDica() {
       dicaTexto.textContent = DICAS[ferramenta];
+      dicaEl.classList.toggle("hidden", ferramenta === "lote" && Boolean(dados));
       raioControle.classList.toggle("hidden", !(ferramenta === "raio" || (ferramenta === "lote" && areaCircular())));
       desenhoControle.classList.toggle("hidden", ferramenta !== "desenho");
+      isoControle.classList.toggle("hidden", ferramenta !== "isocrona");
       if (ferramenta === "desenho") {
         dicaTexto.textContent = vertices.length
           ? vertices.length + " ponto(s). " + (vertices.length >= 3 ? "Duplo clique ou “Fechar e calcular” termina." : "Faltam " + (3 - vertices.length) + " para fechar.")
@@ -260,6 +367,7 @@
     function aoClicarMapa(latlng) {
       if (calculando) return undefined;
       if (ferramenta === "raio") { marcarPonto(latlng); return calcularPonto(); }
+      if (ferramenta === "isocrona") { marcarOrigemIso(latlng); return mostrarIsocronas(); }
       if (ferramenta === "desenho") { adicionarVertice(latlng); return undefined; }
       return escolherNoPonto(latlng);
     }
@@ -325,6 +433,95 @@
       try { raio = raioDigitado(); } catch (e) { msgE("Raio inválido: " + window.RaioX.mensagemDeErro(e) + ".", "erro"); return; }
       await executarArea("Calculando o círculo de " + fmt.inteiro.format(raio) + " m do ponto marcado…", "prospectar_ponto",
         [pontoMarcado.lng, pontoMarcado.lat, raio, premissasOuErro()]);
+    }
+
+    // --- Isócrona (offline): até onde se chega a partir de um ponto em 15, 30 e 60 min ---
+    const COR_ISO = { 15: "#facc15", 30: "#fb923c", 60: "#ef4444" };
+    const AREA_MAX_ISO_KM2 = Math.PI * (RAIO_MAX / 1000) ** 2; // mesmo teto do raio (cerca de 78 km²)
+    let origemIso = null, marcadorIso = null, camadaIso = null, geoIso = null, contadorIso = 0;
+    mapa.map.createPane("isocronas").style.zIndex = 405;
+    const rotuloMin = (m) => (m === 60 ? "1 h" : m + " min");
+    const isoTempos = () => Array.from(ctx.raiz.querySelectorAll(".pr-iso-min")).filter((c) => c.checked).map((c) => Number(c.value));
+
+    function marcarOrigemIso(latlng) {
+      origemIso = L.latLng(latlng.lat, latlng.lng);
+      if (!marcadorIso) {
+        marcadorIso = L.marker(origemIso, { draggable: true, title: "Origem da isócrona (arraste para mudar)" }).addTo(mapa.map);
+        marcadorIso.on("dragend", ctx.proteger(() => { origemIso = marcadorIso.getLatLng(); return mostrarIsocronas(); }));
+      } else {
+        marcadorIso.setLatLng(origemIso);
+      }
+    }
+
+    function limparIsocronas() {
+      contadorIso++;
+      for (const c of [camadaIso, marcadorIso]) if (c) mapa.map.removeLayer(c);
+      camadaIso = marcadorIso = null;
+      origemIso = null;
+      geoIso = null;
+      isoInfo.textContent = "";
+      isoLimpar.disabled = true;
+      isoProspectar.disabled = true;
+      isoProspTempo.replaceChildren();
+    }
+    isoLimpar.addEventListener("click", ctx.proteger(limparIsocronas));
+
+    async function mostrarIsocronas() {
+      const tempos = isoTempos();
+      if (!isoModo.options.length && !(await carregarEstadoIso())) return;
+      if (!origemIso) { isoInfo.textContent = "Clique no mapa para marcar a origem."; return; }
+      if (!tempos.length) { isoInfo.textContent = "Marque pelo menos um tempo."; return; }
+      const meu = ++contadorIso;
+      isoInfo.textContent = "Calculando…";
+      const res = await chamar("isocronas_gerar", origemIso.lng, origemIso.lat, isoModo.value, tempos);
+      if (meu !== contadorIso) return;
+      if (!res.ok) { isoInfo.textContent = res.erro; return; }
+      if (camadaIso) mapa.map.removeLayer(camadaIso);
+      geoIso = res.geojson;
+      camadaIso = L.geoJSON(geoIso, {
+        pane: "isocronas", interactive: false,
+        style: (f) => { const cor = COR_ISO[f.properties.minutos] || "#38bdf8"; return { color: cor, weight: 2, opacity: 0.95, fillColor: cor, fillOpacity: 0.16 }; }
+      }).addTo(mapa.map);
+      mapa.map.fitBounds(camadaIso.getBounds(), { padding: [40, 40], animate: false });
+      isoLimpar.disabled = false;
+      // Prospectar só cabe em áreas pequenas (o mesmo teto do raio): o resto só se olha.
+      const pequenas = geoIso.features.filter((f) => f.properties.area_km2 <= AREA_MAX_ISO_KM2).map((f) => f.properties.minutos).sort((a, b) => a - b);
+      isoProspTempo.replaceChildren();
+      for (const m of pequenas) isoProspTempo.appendChild(new Option(rotuloMin(m), String(m)));
+      if (pequenas.length) isoProspTempo.value = String(pequenas[pequenas.length - 1]);
+      isoProspectar.disabled = !pequenas.length || calculando;
+      const nome = isoModo.options[isoModo.selectedIndex].textContent.toLowerCase();
+      isoInfo.textContent = geoIso.features.slice().reverse().map((f) => rotuloMin(f.properties.minutos) + ": " + fmt.km2.format(f.properties.area_km2) + " km²").join(" · ") + " · " + nome + " · sem trânsito real" +
+        (pequenas.length ? "" : " · grande demais para prospectar (máx. " + fmt.inteiro.format(AREA_MAX_ISO_KM2) + " km²)");
+    }
+
+    for (const c of ctx.raiz.querySelectorAll(".pr-iso-min")) c.addEventListener("change", ctx.proteger(() => (origemIso ? mostrarIsocronas() : undefined)));
+    isoModo.addEventListener("change", ctx.proteger(() => (origemIso ? mostrarIsocronas() : undefined)));
+
+    // Usa a isócrona escolhida como a área de busca (mesmo caminho da área desenhada).
+    isoProspectar.addEventListener("click", ctx.proteger(async () => {
+      const m = Number(isoProspTempo.value);
+      const f = geoIso && geoIso.features.find((x) => x.properties.minutos === m);
+      if (!f) return;
+      const g = f.geometry;
+      const aneis = g.type === "Polygon" ? [g.coordinates[0]] : g.coordinates.map((p) => p[0]);
+      const maior = aneis.reduce((a, b) => (b.length > a.length ? b : a));
+      const vert = maior.slice(0, -1); // o último ponto repete o primeiro
+      await executarArea("Calculando a isócrona de " + rotuloMin(m) + "…", "prospectar_desenho", [vert, null, premissasOuErro()]);
+    }));
+
+    // Os modos e o aviso do mapa de ruas vêm do Python: carrega quando a ferramenta é escolhida
+    // (a ponte pode ainda não estar pronta na abertura da aba).
+    async function carregarEstadoIso() {
+      const r = await chamar("isocronas_estado");
+      if (!r.ok) { isoInfo.textContent = r.erro; return null; }
+      if (!isoModo.options.length) {
+        for (const m of r.modos) isoModo.appendChild(new Option(m.rotulo, m.id));
+        isoModo.value = "a_pe"; // o mais útil para o entorno de um terreno
+      }
+      if (!r.pronta) isoInfo.textContent = "Falta baixar o mapa de ruas (Configurações > Isócronas, uma vez só).";
+      else if (isoInfo.textContent.startsWith("Falta baixar")) isoInfo.textContent = "";
+      return r;
     }
 
     // --- Desenhar área ---
@@ -482,13 +679,13 @@
     // --- Passo 1: círculo em volta do foco, faixa, Marechal Tito, regiões e KMZ ---
     async function calcularCirculoFoco() {
       const f = focoComum.atual();
-      if (!f) { msgE("Ponha um lote em foco (clique nele no mapa ou busque o SQL no passo 1).", "erro"); return; }
+      if (!f) { msgE("Escolha um lote (clique nele no mapa ou busque o SQL no passo 1).", "erro"); return; }
       let raio;
       try { raio = raioDigitado(); } catch (e) { msgE("Raio inválido: " + window.RaioX.mensagemDeErro(e) + ".", "erro"); return; }
       limparPonto();
       const centro = await chamar("prospectar_escolher_centro", f.ids[0]);
       if (!centro.ok) { msgE(centro.erro, "erro"); return; }
-      if (centro.tipo !== "Centro") { msgE(centro.resultado.motivo || "Lote em foco não encontrado na base.", "erro"); return; }
+      if (centro.tipo !== "Centro") { msgE(centro.resultado.motivo || "Terreno escolhido não encontrado na base.", "erro"); return; }
       await executarArea("Calculando o círculo de " + fmt.inteiro.format(raio) + " m em volta de " + f.sql + "…", "prospectar_entorno", [raio, premissasOuErro()]);
     }
 
@@ -516,38 +713,9 @@
       await calcularCirculoFoco();
     }
 
-    function metrosDigitados(input, rotulo) {
-      const v = parsearNumeroDigitado(input.value);
-      if (v === null || Number.isNaN(v) || v <= 0) throw new Error(rotulo + " precisa ser um número de metros maior que zero (ex.: 1.500)");
-      return v;
-    }
-
-    async function verFaixa(texto) {
-      let largura;
-      try { largura = metrosDigitados(inputLargura, "a largura da faixa"); } catch (e) { msgE("Largura inválida: " + window.RaioX.mensagemDeErro(e) + ".", "erro"); return; }
-      if (!texto) { msgE("Digite o nome da rua ou avenida (ex.: AV MAL TITO).", "erro"); return; }
-      faixaSugestoes.replaceChildren();
-      limparPonto();
-      await executarArea("Montando a faixa ao longo de " + texto + "… (área grande pode levar mais de um minuto)", "prospectar_faixa", [texto, largura, premissasOuErro()]);
-    }
-
     async function faixaMarechal() {
       limparPonto();
       await executarArea("Calculando a faixa da Av. Marechal Tito (43,8 km²)… pode levar uns 15 s", "prospectar_faixa_marechal_tito", [premissasOuErro()]);
-    }
-
-    function mostrarSugestoes(res) {
-      faixaSugestoes.replaceChildren(el("p", "msg erro", res.mensagem));
-      if (!(res.sugestoes || []).length) return;
-      faixaSugestoes.appendChild(el("p", "nota", "Quis dizer:"));
-      const lista = el("div", "opcoes");
-      for (const nome of res.sugestoes) {
-        const b = el("button", "opcao", nome);
-        b.type = "button";
-        b.addEventListener("click", ctx.proteger(() => { inputRua.value = nome; return verFaixa(nome); }));
-        lista.appendChild(b);
-      }
-      faixaSugestoes.appendChild(lista);
     }
 
     async function atualizarRegioes() {
@@ -606,12 +774,6 @@
       return texto ? buscarCentro(texto) : undefined;
     }));
     btnEntorno.addEventListener("click", ctx.proteger(calcularCirculoFoco));
-    btnFaixa.addEventListener("click", ctx.proteger(() => verFaixa(inputRua.value.trim())));
-    inputRua.addEventListener("keydown", ctx.proteger((e) => {
-      if (e.key !== "Enter") return undefined;
-      e.preventDefault();
-      return verFaixa(inputRua.value.trim());
-    }));
     btnMarechal.addEventListener("click", ctx.proteger(faixaMarechal));
 
     // --- Cálculo das áreas ---
@@ -624,7 +786,6 @@
       try {
         const res = await chamar(metodo, ...args);
         if (meu !== contadorArea) return;
-        if (res.ok && res.tipo === "FaixaNaoEncontrada") { mostrarSugestoes(res); return; }
         await processarEntorno(res);
       } finally {
         if (meu === contadorArea) {
@@ -636,17 +797,19 @@
     }
 
     function limparEntorno() {
+      definirPainelRecolhido(painelResultados, setaResultados, true, "▼", "▲");
       dados = null;
       tabela = null;
       selecionado = null;
       camadasPorChave.clear();
-      for (const c of [camadaArea, camadaCandidatos, camadaTodos]) if (c) mapa.map.removeLayer(c);
-      camadaArea = camadaCandidatos = camadaTodos = null;
+      for (const c of [camadaArea, camadaCandidatos, camadaTodos, camadaPontos]) if (c) mapa.map.removeLayer(c);
+      camadaArea = camadaCandidatos = camadaTodos = camadaPontos = null;
       avisoTodos.classList.add("hidden");
       areaInfoEl.textContent = "";
       resArea.textContent = "nenhuma";
       campo.cortes.textContent = "";
       for (const c of contadores) c.querySelector("b").textContent = "0";
+      areaInfoEl.title = "";
       corpoTabela.replaceChildren(linhaVazia("Escolha a área de busca: clique no mapa com uma ferramenta ou use o passo 1."));
       pagInfo.textContent = "";
       atualizarBotoes();
@@ -672,10 +835,13 @@
       dados = res;
 
       const a = res.area;
-      areaInfoEl.textContent = a.rotulo + " · " + fmt.km2.format(a.area_km2) + " km² · " + fmt.inteiro.format(a.n_lotes) + " lotes · " + umaCasa.format(res.tempo_s) + " s";
+      areaInfoEl.replaceChildren(el("div", "ca-nome", a.rotulo), el("div", "ca-medidas", fmt.km2.format(a.area_km2) + " km² · " + fmt.inteiro.format(a.n_lotes) + " lotes"));
+      areaInfoEl.title = a.rotulo + " · calculado em " + umaCasa.format(res.tempo_s) + " s";
+      if (enquadrar) idAreaAtual += 1;
       resArea.textContent = rotuloCurtoArea(a);
       campo.cortes.textContent = res.cortes_meta || "";
-      for (const c of contadores) c.querySelector("b").textContent = fmt.inteiro.format(res.resumo[c.querySelector("b").dataset.n]);
+      for (const c of contadores) { const b = c.querySelector("b[data-n]"); if (b) b.textContent = fmt.inteiro.format(res.resumo[b.dataset.n]); }
+      totalSegmento.textContent = fmt.inteiro.format((res.resumo.lotes || 0) + (res.resumo.duplas || 0) + (res.resumo.trincas || 0) + (res.resumo.escondidos || 0));
       if ((res.avisos || []).length) msgE(res.avisos.join(" · "), "aviso");
       if (a.raio_m != null) escreverRaio(a.raio_m);
       atualizarDica();
@@ -702,14 +868,14 @@
           }));
         }
       }).addTo(mapa.map);
-      // Suprime automaticamente os passos 1 e 2 após calcular a área para liberar espaço visual
+      construirPontosCandidatos();
+      // Suprime automaticamente os passos 1 e 2 e recolhe o painel após calcular a área para liberar espaço visual
       passoArea.open = false;
       passoMeta.open = false;
+      definirPainelRecolhido(painelPassos, setaPassos, true, "◀", "▶");
+      definirPainelRecolhido(painelResultados, setaResultados, false, "▼", "▲");
       if (ferramenta === "raio") escolherFerramenta("lote");
-      if (enquadrar) {
-        const b = camadaArea.getBounds();
-        if (b.isValid()) mapa.map.fitBounds(b, { padding: [30, 30] });
-      }
+      if (enquadrar) await enquadrarVista();
       consulta.pagina = 1;
       await pedirTabela();
       agendarTodos();
@@ -719,11 +885,94 @@
       const chave = chaveAnterior && chaveAnterior.startsWith("l") ? chaveAnterior
         : (f && f.tipo === "lote" ? "l" + f.ids[0] : null);
       if (chave) await selecionar(chave, true, true);
-      else if (f) mostrarCartaoFoco(f, "O terreno em foco é uma composição: escolha a linha dela na tabela.");
+      else if (f) mostrarCartaoFoco(f, "O terreno escolhido é uma composição: escolha a linha dela na tabela.");
       else detalheEl.replaceChildren(el("p", "vazio-painel", "Clique num lote no mapa (L) ou numa linha da tabela para ver o detalhe aqui."));
     }
 
     // --- Tabela (paginada no Python) ---
+    function colunasVisiveis() {
+      const mostrarEsc = consulta.modo === "todos" || consulta.filtro === "escondidos";
+      return COLUNAS.filter((c) => (c.auto ? mostrarEsc : (!c.opcional || colunasLigadas.has(c.id))));
+    }
+
+    function montarCabecalho() {
+      linhaCabecalho.replaceChildren();
+      for (const c of colunasVisiveis()) {
+        const th = el("th", c.n ? "n" : null, c.rot);
+        th.dataset.col = c.id;
+        if (c.titulo) th.title = c.titulo;
+        if (c.ordem) {
+          th.dataset.ordem = c.ordem;
+          th.tabIndex = 0;
+          const ordenar = ctx.proteger(() => {
+            if (consulta.ordem === c.ordem) consulta.decrescente = !consulta.decrescente;
+            else { consulta.ordem = c.ordem; consulta.decrescente = ["area_m2", "area_computavel_m2", "unidades", "vgv", "atratividade", "pct_meta", "pct_construido"].includes(c.ordem); }
+            consulta.pagina = 1;
+            return pedirTabela();
+          });
+          th.addEventListener("click", ordenar);
+          th.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ordenar(); } });
+        } else {
+          th.classList.add("sem-ordem");
+        }
+        linhaCabecalho.appendChild(th);
+      }
+      cabecalhos = Array.from(linhaCabecalho.children);
+    }
+
+    function montarMenuColunas() {
+      popColunas.replaceChildren(el("div", "grupo-rot", "Colunas opcionais"));
+      for (const c of COLUNAS.filter((x) => x.opcional)) {
+        const rot = el("label", "chk");
+        const cx = el("input");
+        cx.type = "checkbox";
+        cx.dataset.col = c.id;
+        cx.checked = colunasLigadas.has(c.id);
+        cx.addEventListener("change", ctx.proteger(() => {
+          if (cx.checked) colunasLigadas.add(c.id); else colunasLigadas.delete(c.id);
+          try { localStorage.setItem(CHAVE_COLUNAS, JSON.stringify(Array.from(colunasLigadas))); } catch (e) { /* sem localStorage */ }
+          montarCabecalho();
+          if (tabela) renderizarTabela();
+        }));
+        rot.appendChild(cx);
+        rot.appendChild(el("span", null, c.rot));
+        popColunas.appendChild(rot);
+      }
+      popColunas.appendChild(el("p", "nota", "“Escondido por” aparece sozinha quando os escondidos entram na lista."));
+    }
+
+    // Menus ▾ do cabeçalho da lista (Filtros, Colunas, Exportar): um aberto por vez; Esc ou clique fora fecha.
+    const menusPop = Array.from(ctx.raiz.querySelectorAll(".res-topo .menu-pop"));
+    function fecharMenus(exceto) {
+      for (const m of menusPop) {
+        if (m === exceto) continue;
+        m.querySelector(".pop").classList.add("hidden");
+        m.querySelector(":scope > button").setAttribute("aria-expanded", "false");
+      }
+    }
+    for (const m of menusPop) {
+      const bt = m.querySelector(":scope > button");
+      const pop = m.querySelector(".pop");
+      bt.addEventListener("click", (e) => {
+        e.stopPropagation();
+        fecharMenus(m);
+        pop.classList.toggle("hidden");
+        bt.setAttribute("aria-expanded", pop.classList.contains("hidden") ? "false" : "true");
+      });
+      pop.addEventListener("click", (e) => e.stopPropagation());
+    }
+    document.addEventListener("click", () => fecharMenus(null));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") fecharMenus(null); });
+
+    function retratoDaLinha(l) {
+      return {
+        chave: l.ids.join("+"), ids: l.ids.slice(), sql: l.sql, endereco: l.endereco, tipo: l.tipo,
+        area_m2: l.area_m2, area_computavel_m2: l.area_computavel_m2, vgv: l.vgv,
+        zona: l.ids.length === 1 ? l.zonas : null, ca: l.ids.length === 1 ? Number(String(l.ca).replace(",", ".")) : null,
+        estacao: l.estacao || null, dist_estacao_m: l.estacao ? l.dist_estacao_m : null
+      };
+    }
+
     function linhaVazia(texto) {
       const tr = el("tr");
       const td = el("td", "vazio", texto);
@@ -764,13 +1013,19 @@
     }
 
     function renderizarTabela() {
-      preencherOpcoes(selZona, tabela.opcoes.zonas, "Zona: todas", consulta.zona);
-      preencherOpcoes(selUso, tabela.opcoes.usos, "Uso: todos", consulta.uso);
-      rotuloVerTodas.textContent = "Ver todas (" + fmt.inteiro.format(tabela.total_filtrado) + ")";
+      montarCabecalho();
+      preencherOpcoes(selZona, tabela.opcoes.zonas, "Todas", consulta.zona);
+      preencherOpcoes(selUso, tabela.opcoes.usos, "Todos", consulta.uso);
+      const nFiltros = (consulta.zona ? 1 : 0) + (consulta.uso ? 1 : 0);
+      btnFiltrosN.textContent = nFiltros ? " (" + nFiltros + ")" : "";
+      rotuloVerTodas.textContent = "Mostrar todas (" + fmt.inteiro.format(tabela.total_filtrado) + ")";
       chkVerTodas.checked = consulta.ver_todas;
+      const cabe = tabela.total_filtrado <= tabela.top_padrao;
+      chkVerTodas.closest("label").classList.toggle("hidden", cabe && !consulta.ver_todas);
       pagInfo.textContent = consulta.ver_todas
-        ? "página " + tabela.pagina + " de " + tabela.n_paginas
-        : "as " + Math.min(tabela.top_padrao, tabela.total_filtrado) + " primeiras";
+        ? fmt.inteiro.format(tabela.total_filtrado) + " linhas · página " + tabela.pagina + " de " + tabela.n_paginas
+        : "Mostrando " + fmt.inteiro.format(Math.min(tabela.top_padrao, tabela.total_filtrado)) + " de " + fmt.inteiro.format(tabela.total_filtrado);
+      btnPagAnt.closest(".paginas").classList.toggle("hidden", !consulta.ver_todas || tabela.n_paginas <= 1);
       btnPagAnt.disabled = !consulta.ver_todas || tabela.pagina <= 1;
       btnPagProx.disabled = !consulta.ver_todas || tabela.pagina >= tabela.n_paginas;
       cabecalhos.forEach((th) => {
@@ -791,32 +1046,75 @@
         if (l.escondido_por) tr.classList.add("escondida");
         else if (l.tipo === "lote" && !l.bate_meta) tr.classList.add("abaixo");
         if (l.chave === selecionado) tr.classList.add("sel");
+        const cols = colunasVisiveis().map((c) => c.id);
+        const tem = (id) => cols.includes(id);
+        // ☆ comparar (sem abrir o detalhe)
+        const tdCmp = el("td", "col-cmp");
+        const retrato = retratoDaLinha(l);
+        const estrela = el("button", "bt-estrela", window.RaioX.comparar.tem(retrato.chave) ? "★" : "☆");
+        estrela.type = "button";
+        estrela.setAttribute("aria-pressed", window.RaioX.comparar.tem(retrato.chave) ? "true" : "false");
+        estrela.title = "Marcar para comparar";
+        estrela.setAttribute("aria-label", "Comparar " + l.sql);
+        estrela.addEventListener("click", ctx.proteger((e) => {
+          e.stopPropagation();
+          const marcado = window.RaioX.comparar.alternar(retrato);
+          estrela.textContent = marcado ? "★" : "☆";
+          estrela.setAttribute("aria-pressed", marcado ? "true" : "false");
+          if (detalheAtual) mostrarDetalhe(detalheAtual);
+        }));
+        tdCmp.appendChild(estrela);
+        tr.appendChild(tdCmp);
         const tdTipo = el("td");
         const cat = l.escondido_por ? "escondido" : l.tipo;
         const bola = el("span", "bola");
         bola.style.background = COR[cat] || COR.lote;
         tdTipo.appendChild(bola);
-        tdTipo.appendChild(document.createTextNode(l.escondido_por ? "Escondido" : (l.tipo === "lote" && !l.bate_meta ? "Abaixo da meta" : ROTULO_TIPO[l.tipo] || l.tipo)));
+        const nLotes = l.ids.length > 1 ? " (" + l.ids.length + ")" : "";
+        const rotTipo = l.escondido_por ? "Escondido" : (l.tipo === "lote" && !l.bate_meta ? "Abaixo" : (ROTULO_TIPO[l.tipo] || l.tipo) + nLotes);
+        tdTipo.appendChild(document.createTextNode(rotTipo));
+        tdTipo.title = l.escondido_por ? "Escondido: " + l.escondido_por : (l.tipo === "lote" && !l.bate_meta ? "Abaixo da meta" : rotTipo);
         tdTipo.classList.add("tipo-" + l.tipo);
         tr.appendChild(tdTipo);
-        celula(tr, l.sql, "n-sql");
-        celula(tr, l.endereco);
-        celula(tr, fmt.inteiro.format(l.area_m2), "n");
+        const tdEnd = el("td", "col-end");
+        tdEnd.appendChild(el("div", "end", l.endereco || "—"));
+        tdEnd.appendChild(el("div", "sql", l.sql));
+        tdEnd.title = (l.endereco || "—") + " · SQL " + l.sql;
+        tr.appendChild(tdEnd);
         celula(tr, l.zonas);
+        celula(tr, fmt.inteiro.format(l.area_m2), "n");
         celula(tr, l.ca.replace(".", ","), "n");
-        celula(tr, fmt.inteiro.format(l.area_computavel_m2), "n");
-        celula(tr, fmt.inteiro.format(l.unidades), "n");
-        celula(tr, fmt.moeda.format(l.vgv), "n");
-        celula(tr, l.uso || "—");
-        celula(tr, l.estacao || "—");
-        celula(tr, l.dist_estacao_m == null ? "—" : fmt.inteiro.format(l.dist_estacao_m), "n");
-        celula(tr, l.pct_construido == null ? "—" : fmt.inteiro.format(l.pct_construido) + "%", "n");
-        celula(tr, l.sinais.length ? l.sinais.join(" · ") : "—");
-        const tdUso = el("td", l.uso_porte_bloqueios.length ? "marca-uso" : null, l.uso_porte_bloqueios.length ? l.uso_porte_bloqueios.join(" · ") : "—");
-        if (l.uso_porte.length) tdUso.title = l.uso_porte.join("\n");
-        tdUso.title = tdUso.textContent;
-        tr.appendChild(tdUso);
-        celula(tr, l.escondido_por || "—");
+        const tdAtr = el("td", "n col-atrat");
+        if (l.atratividade == null) {
+          tdAtr.textContent = "—";
+        } else {
+          const faixa = l.atratividade >= 75 ? "alta" : (l.atratividade >= 45 ? "media" : "baixa");
+          tdAtr.appendChild(el("span", "pill-atrat " + faixa, String(l.atratividade)));
+        }
+        tdAtr.title = l.atratividade_resumo || "Atratividade (0–100)";
+        tr.appendChild(tdAtr);
+        const tdVgv = el("td", "n", "R$ " + umaCasa.format(l.vgv / 1e6) + " mi");
+        tdVgv.title = fmt.moeda.format(l.vgv);
+        tr.appendChild(tdVgv);
+        celula(tr, l.pct_meta == null ? "—" : fmt.inteiro.format(l.pct_meta) + "%", "n" + (l.pct_meta >= 100 ? " ok-meta" : ""));
+        celula(tr, l.estacao ? l.estacao + (l.dist_estacao_m == null ? "" : " · " + fmt.inteiro.format(l.dist_estacao_m) + " m") : "—", "col-estacao");
+        // Alertas: fatos, não julgamento. ⚠ = bloqueio de uso e porte; depois as restrições presentes.
+        const tdAl = el("td", "col-alertas");
+        const textos = [];
+        if (l.uso_porte_bloqueios.length) {
+          const sel = el("span", "selo-alerta", "⚠ uso/porte");
+          tdAl.appendChild(sel);
+          textos.push("Bloqueio de uso e porte: " + l.uso_porte_bloqueios.join(" · "));
+        }
+        for (const sn of l.sinais) { tdAl.appendChild(el("span", "chip-sinal", sn)); textos.push(sn); }
+        if (!textos.length) tdAl.appendChild(document.createTextNode("—"));
+        tdAl.title = textos.length ? textos.join("\n") : "Sem alertas";
+        tr.appendChild(tdAl);
+        if (tem("computavel")) celula(tr, fmt.inteiro.format(l.area_computavel_m2), "n");
+        if (tem("unidades")) celula(tr, fmt.inteiro.format(l.unidades), "n");
+        if (tem("uso")) celula(tr, l.uso || "—");
+        if (tem("construido")) celula(tr, l.pct_construido == null ? "—" : fmt.inteiro.format(l.pct_construido) + "%", "n");
+        if (tem("escondido_por")) celula(tr, l.escondido_por || "—");
         tr.title = l.sql + " · " + l.endereco;
         tr.addEventListener("click", ctx.proteger(() => selecionar(l.chave, false)));
         tr.addEventListener("keydown", ctx.proteger((e) => { if (e.key === "Enter") { e.preventDefault(); return selecionar(l.chave, false); } return undefined; }));
@@ -825,13 +1123,6 @@
       corpoTabela.replaceChildren(frag);
     }
 
-    cabecalhos.forEach((th) => th.addEventListener("click", ctx.proteger(() => {
-      const col = th.dataset.ordem;
-      if (consulta.ordem === col) consulta.decrescente = !consulta.decrescente;
-      else { consulta.ordem = col; consulta.decrescente = ["area_m2", "area_computavel_m2", "unidades", "vgv", "pct_construido"].includes(col); }
-      consulta.pagina = 1;
-      return pedirTabela();
-    })));
 
     function filtrar(tipo) {
       consulta.filtro = tipo;
@@ -843,6 +1134,7 @@
     contadores.forEach((c) => c.addEventListener("click", ctx.proteger(() => filtrar(consulta.filtro === c.dataset.tipo ? "todas" : c.dataset.tipo))));
     selZona.addEventListener("change", ctx.proteger(() => { consulta.zona = selZona.value || null; consulta.pagina = 1; return pedirTabela(); }));
     selUso.addEventListener("change", ctx.proteger(() => { consulta.uso = selUso.value || null; consulta.pagina = 1; return pedirTabela(); }));
+    if (chkVert) chkVert.addEventListener("change", ctx.proteger(() => { consulta.esconder_verticalizados = chkVert.checked; consulta.pagina = 1; return pedirTabela(); }));
     chkVerTodas.addEventListener("change", ctx.proteger(() => { consulta.ver_todas = chkVerTodas.checked; consulta.pagina = 1; return pedirTabela(); }));
     btnPagAnt.addEventListener("click", ctx.proteger(() => { consulta.pagina -= 1; return pedirTabela(); }));
     btnPagProx.addEventListener("click", ctx.proteger(() => { consulta.pagina += 1; return pedirTabela(); }));
@@ -853,11 +1145,12 @@
       // "Todos os lotes" abre com "Ver todas" ligado (paginado); o analista pode voltar às 15 primeiras.
       consulta.ver_todas = modo === "todos";
       consulta.pagina = 1;
-      botoesModo.forEach((b) => b.setAttribute("aria-pressed", b.dataset.modo === modo ? "true" : "false"));
+      chipOutros.setAttribute("aria-pressed", modo === "todos" ? "true" : "false");
+      chipOutros.setAttribute("aria-checked", modo === "todos" ? "true" : "false");
       agendarTodos();
       await pedirTabela();
     }
-    botoesModo.forEach((b) => b.addEventListener("click", ctx.proteger(() => definirModo(b.dataset.modo))));
+    chipOutros.addEventListener("click", ctx.proteger(() => definirModo(chipOutros.getAttribute("aria-pressed") === "true" ? "oportunidades" : "todos")));
 
     // Modo "Todos os lotes" no mapa: só os lotes do retângulo visível (o Python corta pela área).
     function agendarTodos() {
@@ -899,7 +1192,7 @@
           }));
         }
       }).addTo(mapa.map);
-      if (camadaCandidatos) camadaCandidatos.bringToFront();
+      if (camadaCandidatos && mapa.map.hasLayer(camadaCandidatos)) camadaCandidatos.bringToFront();
     }
     mapa.map.on("moveend", ctx.proteger(() => { if (consulta.modo === "todos") agendarTodos(); }));
 
@@ -926,7 +1219,7 @@
         selecionado = null;
         marcarLinhas();
         const f = focoComum.atual();
-        if (f) mostrarCartaoFoco(f, "O terreno em foco não está entre os lotes da área.");
+        if (f) mostrarCartaoFoco(f, "O terreno escolhido não está entre os lotes da área.");
         return;
       }
       if (!res.ok) { detalheEl.replaceChildren(el("p", "msg erro", res.erro)); return; }
@@ -960,14 +1253,42 @@
       return window.RaioX.ativarAba(aba);
     }
 
-    function acoesDoTerreno(ids) {
+    function retratoDe(d) {
+      const unico = d.lotes.length === 1 ? d.lotes[0] : null;
+      return {
+        chave: d.lotes.map((l) => l.cd_identificador).join("+"),
+        ids: d.lotes.map((l) => l.cd_identificador),
+        sql: d.lotes.map((l) => l.sql).join(" + "),
+        endereco: d.lotes.map((l) => l.endereco || "—").join(" + "),
+        tipo: d.tipo,
+        area_m2: d.area_m2,
+        area_computavel_m2: d.area_computavel_m2,
+        vgv: d.vgv,
+        zona: unico ? unico.zona : null,
+        ca: unico ? unico.ca : null,
+        estacao: unico && unico.estacao ? unico.estacao : null,
+        dist_estacao_m: unico && unico.estacao ? unico.dist_estacao_m : null
+      };
+    }
+
+    function acoesDoTerreno(ids, d) {
       const f = focoComum.atual();
       const emFoco = Boolean(f && focoComum.mesmosIds(f.ids, ids));
       const acoes = el("div", "acoes-v");
-      if (emFoco) acoes.appendChild(el("p", "nota", "Este é o terreno em foco."));
-      else acoes.appendChild(botao("Colocar em foco", "pri", () => focoComum.definir(ids, "prospectar")));
-      acoes.appendChild(botao("Abrir no Raio-X", null, () => focarEIr(ids, "lote")));
-      acoes.appendChild(botao("Simular", emFoco ? "pri" : null, () => focarEIr(ids, "simulador")));
+      if (emFoco) {
+        const btnEscolhido = el("button", "bt pri", "Terreno escolhido");
+        btnEscolhido.type = "button";
+        btnEscolhido.disabled = true;
+        acoes.appendChild(btnEscolhido);
+      } else {
+        acoes.appendChild(botao("Escolher este terreno", "pri", () => focoComum.definir(ids, "prospectar")));
+      }
+      if (d) {
+        const retrato = retratoDe(d);
+        const marcado = window.RaioX.comparar.tem(retrato.chave);
+        acoes.appendChild(botao(marcado ? "★ Na comparação (tirar)" : "☆ Comparar", null, () => { window.RaioX.comparar.alternar(retrato); mostrarDetalhe(d); }));
+      }
+      acoes.appendChild(el("p", "nota", "Escolher = ele vira o “terreno escolhido” lá em cima; o Raio-X e o Simulador abrem com ele."));
       return acoes;
     }
 
@@ -999,7 +1320,7 @@
         for (const f of d.uso_porte) frag.appendChild(el("p", f.startsWith("Bloqueia") ? "nota marca-uso" : "nota", f));
       }
       const ids = d.lotes.map((l) => l.cd_identificador);
-      frag.appendChild(acoesDoTerreno(ids));
+      frag.appendChild(acoesDoTerreno(ids, d));
       if (d.lotes.length > 1) {
         frag.appendChild(el("div", "sub", "Lotes que compõem"));
         for (const l of d.lotes) {
@@ -1023,7 +1344,7 @@
     function mostrarCartaoFoco(f, nota) {
       detalheAtual = null;
       const frag = document.createDocumentFragment();
-      frag.appendChild(el("span", "tag tag-foco", "Em foco · " + (ROTULO_TIPO[f.tipo] || f.tipo)));
+      frag.appendChild(el("span", "tag tag-foco", "Terreno escolhido · " + (ROTULO_TIPO[f.tipo] || f.tipo)));
       frag.appendChild(el("h2", null, f.endereco));
       frag.appendChild(dl([["SQL", f.sql], ["Área do terreno", fmt.inteiro.format(f.area_m2) + " m²"], ["Zona", f.zona], ["CA", fmt.ca.format(f.ca)]]));
       frag.appendChild(el("p", "nota", nota));
@@ -1034,6 +1355,53 @@
       frag.appendChild(acoes);
       detalheEl.replaceChildren(frag);
     }
+
+    // --- Enquadramento da vista (B2): espera o layout assentar (2 quadros), mede a faixa livre do mapa
+    // (acima da gaveta inferior na vista Candidatos, ou entre Busca e o Cartão da Área na vista Mapa) e só então enquadra.
+    const doisQuadros = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    function faixaLivreDoMapa() {
+      const m0 = elMapa.getBoundingClientRect();
+      const railDir = 84;
+      let esq = railDir, dir = 16, topo = 56, baixo = 76;
+      if (gradeProspectar.dataset.vista === "candidatos") {
+        if (!painelPassos.classList.contains("recolhido")) {
+          esq = Math.max(railDir, painelPassos.getBoundingClientRect().right - m0.left + 12);
+        }
+        if (!painelDetalhe.classList.contains("recolhido")) {
+          dir = Math.max(16, m0.right - painelDetalhe.getBoundingClientRect().left + 12);
+        }
+        const rTop = painelResultados.getBoundingClientRect().top;
+        if (rTop > m0.top && rTop < m0.bottom) {
+          baixo = Math.max(40, m0.bottom - rTop + 12);
+        }
+      } else {
+        esq = painelPassos.classList.contains("recolhido") ? railDir : Math.max(railDir, painelPassos.getBoundingClientRect().right - m0.left + 12);
+        const limDir = Math.min(
+          painelDetalhe.classList.contains("recolhido") ? m0.right : painelDetalhe.getBoundingClientRect().left,
+          cartaoArea.classList.contains("hidden") ? m0.right : cartaoArea.getBoundingClientRect().left
+        );
+        dir = Math.max(16, m0.right - limDir + 12);
+      }
+      // a faixa livre precisa de pelo menos 160 px: se não couber, reparte as folgas
+      const sobra = m0.width - esq - dir;
+      if (sobra < 160) { const k = Math.max(0, m0.width - 160) / Math.max(1, esq + dir); esq *= k; dir *= k; }
+      return { m0, esq, dir, topo, baixo };
+    }
+    async function enquadrarVista() {
+      await doisQuadros();
+      mapa.invalidar();
+      if (!camadaArea) return;
+      const b = camadaArea.getBounds();
+      if (!b.isValid()) return;
+      const { esq, dir, topo, baixo } = faixaLivreDoMapa();
+      mapa.map.fitBounds(b, { paddingTopLeft: [esq + 16, topo + 16], paddingBottomRight: [dir + 16, baixo + 16], animate: false });
+    }
+    let timerReenquadrar = null;
+    new ResizeObserver(() => {
+      if (!ctx.ativa() || gradeProspectar.dataset.vista !== "candidatos" || !camadaArea) return;
+      clearTimeout(timerReenquadrar);
+      timerReenquadrar = setTimeout(ctx.proteger(enquadrarVista), 120);
+    }).observe(elMapa);
 
     // --- Exportações ---
     async function exportar(botaoEl, pedido, rotuloOk) {
@@ -1053,12 +1421,19 @@
     btnKmzEntorno.addEventListener("click", ctx.proteger(() => exportar(btnKmzEntorno,
       () => chamar("prospectar_exportar_kmz"), "KMZ do entorno gravado")));
 
+    montarCabecalho();
+    montarMenuColunas();
     limparEntorno();
     escolherFerramenta("lote");
 
+    telaPronta = true;
+    atualizarEtapa();
     return {
       async aoPonteProntas() {
         await mapa.montarListaVer();
+        const btnLeg = ctx.raiz.querySelector("#pr-legenda .leg-topo");
+        if (btnLeg && btnLeg.textContent.includes("▾")) btnLeg.click();
+        montarChipsCamadas();
         const op = await chamar("prospectar_opcoes");
         if (!op.ok) throw new Error(op.erro);
         montarTriagem(op.triagem);
@@ -1084,6 +1459,28 @@
         else detalheEl.replaceChildren(el("p", "vazio-painel", "Clique num lote no mapa (L) ou numa linha da tabela para ver o detalhe aqui."));
       },
       soltarArquivo: (arquivo) => carregarArquivo(arquivo),
+      // Vista da aba (mapa × candidatos): o trilho e o caminho do topo chamam isto.
+      aoMudarVista(vista) {
+        if (gradeProspectar.dataset.vista === vista) return;
+        gradeProspectar.dataset.vista = vista;
+        if (vista === "candidatos") {
+          definirPainelRecolhido(painelPassos, setaPassos, true, "◀", "▶");
+          definirPainelRecolhido(painelResultados, setaResultados, false, "▼", "▲");
+          passoMeta.open = true;
+        } else if (dados) {
+          definirPainelRecolhido(painelPassos, setaPassos, true, "◀", "▶");
+        }
+        atualizarEtapa();
+        enquadrarVista();
+      },
+      irParaVistaLista() { window.RaioX.ativarAba("prospectar", "candidatos"); },
+      // Aba Regiões: abre uma região salva no Mapa (o mesmo caminho do botão "Abrir" do passo 1).
+      async abrirRegiaoPorId(ident) {
+        await atualizarRegioes();
+        selRegioes.value = ident;
+        limparPonto();
+        await executarArea("Calculando a região salva…", "prospectar_abrir_regiao", [ident, premissasOuErro()]);
+      },
       // Barra do foco: "Ver entorno" = círculo em volta do terreno em foco.
       async verEntornoDoFoco(raio) {
         if (raio != null) escreverRaio(raio);
@@ -1105,6 +1502,26 @@
         await calcularPonto();
         return previa;
       },
+      async isocronaEm(lat, lng, modo, tempos) {
+        escolherFerramenta("isocrona");
+        await carregarEstadoIso();
+        isoModo.value = modo;
+        ctx.raiz.querySelectorAll(".pr-iso-min").forEach((c) => { c.checked = tempos.includes(Number(c.value)); });
+        marcarOrigemIso(L.latLng(lat, lng));
+        await mostrarIsocronas();
+        const feicoes = geoIso ? geoIso.features.map((f) => ({ minutos: f.properties.minutos, km2: f.properties.area_km2 })) : [];
+        return {
+          feicoes, desenhada: Boolean(camadaIso), info: isoInfo.textContent,
+          pode_prospectar: !isoProspectar.disabled, tempos_prospectar: Array.from(isoProspTempo.options).map((o) => o.value),
+          limpar_habilitado: !isoLimpar.disabled
+        };
+      },
+      async prospectarIsocrona(minutos) {
+        isoProspTempo.value = String(minutos);
+        isoProspectar.click();
+        for (let i = 0; i < 200 && (calculando || !dados); i++) await new Promise((r) => setTimeout(r, 100));
+      },
+      limparIsocrona() { isoLimpar.click(); return { habilitado: !isoLimpar.disabled, info: isoInfo.textContent, camada: Boolean(camadaIso) }; },
       async desenharAreaEm(pontos, nome) {
         escolherFerramenta("desenho");
         for (const [lat, lng] of pontos) aoClicarMapa(L.latLng(lat, lng));
@@ -1125,7 +1542,7 @@
       },
       estadoTela: () => {
         const contagens = {};
-        contadores.forEach((c) => { const b = c.querySelector("b"); contagens[b.dataset.n] = Number(b.textContent.replace(/\D/g, "")); });
+        contadores.forEach((c) => { const b = c.querySelector("b[data-n]"); if (b) contagens[b.dataset.n] = Number(b.textContent.replace(/\D/g, "")); });
         return {
           contagens,
           area: areaInfoEl.textContent,
@@ -1135,9 +1552,22 @@
           linhas: corpoTabela.querySelectorAll("tr[data-chave]").length,
           total_filtrado: tabela ? tabela.total_filtrado : null,
           modo: consulta.modo,
-          selecionado: detalheEl.textContent
+          selecionado: detalheEl.textContent,
+          colunas: cabecalhos.map((th) => th.dataset.col),
+          estrelas: corpoTabela.querySelectorAll(".bt-estrela").length,
+          linhas_com_bloqueio: tabela ? tabela.linhas.filter((l) => l.uso_porte_bloqueios.length).map((l) => l.chave) : [],
+          linhas_com_selo: Array.from(corpoTabela.querySelectorAll("tr[data-chave]")).filter((tr) => tr.querySelector(".selo-alerta")).map((tr) => tr.dataset.chave)
         };
       },
+      faixaLivre: () => {
+        const { m0, esq, dir } = faixaLivreDoMapa();
+        const b = camadaArea ? camadaArea.getBounds() : null;
+        if (!b || !b.isValid()) return null;
+        const no = mapa.map.latLngToContainerPoint(b.getNorthWest()), se = mapa.map.latLngToContainerPoint(b.getSouthEast());
+        return { livre: [Math.round(esq), Math.round(m0.width - dir)], area: [Math.round(no.x), Math.round(se.x)], largura_mapa: Math.round(m0.width), zoom: mapa.map.getZoom() };
+      },
+      clicarEstrelaPrimeira() { const b = corpoTabela.querySelector(".bt-estrela"); if (b) b.click(); return Boolean(b); },
+      enquadrar: () => enquadrarVista(),
       selecionarPrimeira: async (tipo) => {
         const tr = Array.from(corpoTabela.querySelectorAll("tr[data-chave]")).find((x) => !tipo || x.querySelector(".tipo-" + tipo));
         if (tr) await selecionar(tr.dataset.chave, false);

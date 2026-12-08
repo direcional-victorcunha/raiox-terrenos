@@ -12,6 +12,7 @@ import json
 import math
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -23,7 +24,8 @@ import shapely
 import shapely.geometry
 from pyproj import Transformer
 
-from raiox.busca import normalizar_logradouro
+from raiox import rede_geosampa
+
 
 WFS = "http://wfs.geosampa.prefeitura.sp.gov.br/geoserver/wfs"
 CAMADA = "geoportal:lote_cidadao"
@@ -116,7 +118,7 @@ def feicao_para_linha(feicao: dict[str, Any]) -> dict[str, Any] | None:
         "digito": digito,
         "cd_condominio": _texto(props.get("cd_condominio")),
         "nm_logradouro_completo": logradouro,
-        "logradouro_norm": normalizar_logradouro(logradouro or ""),
+        "logradouro_norm": _normalizar(logradouro or ""),
         "cd_numero_porta": porta,
         "numero": _numero(porta),
         "qt_area_terreno": _flutuante(props.get("qt_area_terreno")),
@@ -147,9 +149,22 @@ def _pagina(bbox_m: tuple[float, float, float, float], inicio: int) -> list[dict
     url = WFS + "?" + urllib.parse.urlencode(params)
     ultimo: Exception | None = None
     for tentativa in range(TENTATIVAS):
+        rede_geosampa.permitir()
         try:
             with urllib.request.urlopen(url, timeout=120) as resp:
-                return json.loads(resp.read())["features"]
+                corpo = resp.read()
+            if b"Bloqueada" in corpo or b"rejeitada" in corpo:  # firewall da prefeitura barrando este computador
+                rede_geosampa.registrar_bloqueio()
+                raise ConnectionError(rede_geosampa.mensagem_bloqueio())
+            return json.loads(corpo)["features"]
+        except ConnectionError:
+            raise
+        except urllib.error.HTTPError as exc:
+            if exc.code in (403, 429):
+                rede_geosampa.registrar_bloqueio()
+                raise ConnectionError(rede_geosampa.mensagem_bloqueio()) from exc
+            ultimo = exc
+            time.sleep(PAUSA_S * (tentativa + 1))
         except Exception as exc:  # rede, timeout, JSON truncado
             ultimo = exc
             time.sleep(PAUSA_S * (tentativa + 1))
@@ -222,3 +237,10 @@ def garantir_quadrados(
             baixar_quadrado(pasta_dados, ix, iy, cb)
         caminhos.append(caminho)
     return caminhos
+
+
+def _normalizar(texto: str) -> str:
+    """Import tardio: raiox.busca importa raiox.dados, que importa este módulo (evita o ciclo)."""
+    from raiox.busca import normalizar_logradouro
+
+    return normalizar_logradouro(texto)
