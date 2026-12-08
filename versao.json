@@ -1,7 +1,7 @@
 {
-  "versao": "0.2.0",
-  "url": "https://github.com/direcional-victorcunha/raiox-terrenos/releases/download/v0.2.0/Raio-X-0.2.0.zip",
-  "sha256": "e4818e9aafae46e44e52b3fa4eabc046d5c53f900c5e06566df3d624b92929ae",
-  "notas": "Primeira versão com atualização automática e carimbo de segurança. Novidades: tela reorganizada (nada cobre nada), zoneamento colorido por grupo, condomínios já formados escondidos por padrão, isócronas offline.",
-  "assinatura": "0e49ef3209b260df412f56b4034782144218616630bb6ecad103aba1fdec0dca7232439fea46b5d47b6fe4aadaf98c16e94d8ee21859679bbd0edf110c1d470d"
+  "versao": "0.2.1",
+  "url": "https://github.com/direcional-victorcunha/raiox-terrenos/releases/download/v0.2.1/Raio-X-0.2.1.zip",
+  "sha256": "4d283722279dc736bf07989bb8d4b577bc45b7787d282f413464e0f1593a0a00",
+  "notas": "Ajustes internos de privacidade: áreas prontas passam a vir só dos dados de cada computador; instruções de instalação fora do OneDrive.",
+  "assinatura": "89c917b36053822cd3dd3a678fdb83438ff9489864b02ff265409fe18fb961bd85fc3004e0fbbe753231ef3b16a0243771a455f33585163945fed484c331a300"
 }

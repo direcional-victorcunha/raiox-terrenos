@@ -2,7 +2,7 @@
 
 Área de busca (sempre explícita na tela, com o tamanho):
 - "circulo": círculo de X m em volta de um lote central (SQL ou identificador);
-- "faixa": a faixa pronta da Av. Marechal Tito (o polígono do app antigo, data/regioes/marechal-tito);
+- "faixa": uma área pronta dos dados locais (data/regioes/<nome>.geojson, ex.: o polígono do app antigo);
 - "kmz": polígono de um KMZ de região (vários polígonos = união), salvo em disco para reabrir.
 
 Modos de exibição (raiox.oportunidades): "Só oportunidades" e "Todos os lotes". O estado da aba
@@ -31,10 +31,6 @@ from raiox.oportunidades import Consulta, Linha
 from raiox.saidas import kmz
 from raiox.tipos import Entorno, LoteCadastro, NaoEncontrado, Premissas
 
-# Área pronta da Av. Marechal Tito: o polígono de 1.500 m do app antigo, feito sobre o traçado
-# da via (43,8 km²). A faixa montada pelos lotes da "AV MAL TITO" dá 32,9 km² e cobre ~75% dele,
-# por isso o atalho usa o polígono antigo (decisão da Aria, 29/10).
-REGIAO_MARECHAL_TITO = "marechal-tito"
 RAIO_PONTO_MIN_M, RAIO_PONTO_MAX_M = 100.0, 5000.0  # controle "Marcar no mapa" (pedido do autor)
 MIN_VERTICES_DESENHO = 3
 _SP_LON, _SP_LAT = (-46.83, -46.36), (-24.01, -23.35)  # retângulo do município de SP, com folga
@@ -358,22 +354,28 @@ class AbaProspectar:
         resposta["regiao_salva"] = salva
         return resposta
 
-    def faixa_marechal_tito(self, p: Premissas) -> dict[str, Any]:
-        """Atalho: a faixa de 1.500 m da Av. Marechal Tito do app antigo (mesmo polígono)."""
+    def listar_prontas(self) -> dict[str, Any]:
+        """Áreas prontas deste PC (só dados locais; no programa do colega a lista vem vazia)."""
+        return {"prontas": dados.regioes_prontas()}
+
+    def regiao_pronta(self, nome: str, p: Premissas) -> dict[str, Any]:
+        """Uma área pronta dos dados locais (data/regioes/<nome>.geojson)."""
+        if nome not in dados.regioes_prontas():
+            raise ErroUsuario(f"A área pronta “{nome}” não existe neste computador.")
         try:
-            wkt = dados.regiao_pronta(REGIAO_MARECHAL_TITO)
+            wkt = dados.regiao_pronta(nome)
         except dados.RegiaoProntaAusente as exc:
             raise ErroUsuario(str(exc)) from exc
         km2 = round(regioes.area_km2(wkt), 2)
         area = AreaProspeccao(
             tipo="faixa",
-            rotulo="faixa de 1.500 m da Av. Marechal Tito (polígono do app antigo)",
+            rotulo=f"área pronta “{nome}”",
             area_wkt=wkt,
             centro_wkt=None,
             raio_m=None,
             largura_m=1500.0,
             area_km2=km2,
-            etiqueta_arquivo="faixa_marechal_tito",
+            etiqueta_arquivo=f"area_{nome}",
             avisos=_aviso_area_grande(km2),
         )
         return self._calcular(area, p)

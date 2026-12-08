@@ -453,7 +453,7 @@ def gerar_simulacao(
     titulo("7. FONTES")
     pares([
         ("Data de emissão", hoje, None),
-        ("Motor", "ca_engine + uso_porte (congelados do prospeccao-marechal-tito) + DRE do simulador antigo", None),
+        ("Motor", "ca_engine + uso_porte (congelados do app antigo de prospecção) + DRE do simulador antigo", None),
         ("Base legal", "PDE (Lei 16.050/14), LPUOS (Lei 16.402/16), Lei 18.081/24, Dec. 63.728", None),
     ])
 

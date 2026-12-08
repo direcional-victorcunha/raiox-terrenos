@@ -4,7 +4,7 @@ Identifica lotes individuais e composições (duplas e trincas) que atingem a me
 de VGV dentro da área delimitada, aplicando regras urbanísticas, triagem de
 sinais e mitigação de riscos sem scores subjetivos.
 
-As regras seguem o mapa do app antigo (prospeccao-marechal-tito/app.py, linhas 254-600):
+As regras seguem o mapa do app antigo (app antigo de prospecção, app.py, linhas 254-600):
 lote que toca a área, só fiscais ativos e condomínios com uso informado, CA do
 cenário pela zona do ponto representativo, VGV potencial = área × CA × preço/m²,
 meta por VGV ou por área mínima, triagem com as seis caixas do antigo, divisa mínima

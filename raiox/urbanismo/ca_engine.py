@@ -1,4 +1,4 @@
-# Cópia congelada de prospeccao-marechal-tito/core/ca_engine.py em 2026-10-28.
+# Cópia congelada do app antigo de prospecção (core/ca_engine.py) em 2026-10-28.
 """
 ca_engine.py — motor de referência: potencial construtivo (CA) e outorga onerosa, São Paulo, USO RESIDENCIAL.
 Data-base da legislação: 30/09/2026.  Ver SPEC_motor_CA_SP.md (fonte de verdade das regras e origens).

@@ -23,8 +23,10 @@ Se o `.bat` for bloqueado, avise quem pediu o teste.
 
 1. Abra a página de versões: <https://github.com/direcional-victorcunha/raiox-terrenos/releases/latest>
 2. Em **Assets**, clique em **Raio-X-<versão>.zip** para baixar (cerca de 70 MB).
-3. **Extraia** o zip numa pasta sua, por exemplo `Documentos\Raio-X`. Não precisa de administrador
-   nem de Python. Evite pastas protegidas, como *Arquivos de Programas*.
+3. **Extraia** o zip em `%LOCALAPPDATA%\Programs` (cole esse endereço na barra do Explorer); fica
+   `...\Programs\Raio-X\Raio-X.exe`. Não precisa de administrador nem de Python. **Evite** a pasta
+   *Documentos* quando ela estiver no OneDrive (a sincronização atrapalha a atualização automática) e
+   pastas protegidas, como *Arquivos de Programas*.
 4. Dê dois cliques em **Raio-X.exe**. Para facilitar, clique com o botão direito nele > *Enviar para* >
    *Área de trabalho (criar atalho)*.
 

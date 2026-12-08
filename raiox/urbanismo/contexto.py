@@ -1,4 +1,4 @@
-# Cópia congelada de prospeccao-marechal-tito/core/contexto.py em 2026-10-28.
+# Cópia congelada do app antigo de prospecção (core/contexto.py) em 2026-10-28.
 """
 Contexto de cada lote a partir de camadas oficiais do GeoSampa (fatos, não julgamento):
 sobreposição com áreas públicas/parques, favelas, áreas contaminadas e risco geológico, e

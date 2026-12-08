@@ -1,4 +1,4 @@
-# Cópia congelada de prospeccao-marechal-tito/core/zoneamento.py em 2026-10-28.
+# Cópia congelada do app antigo de prospecção (core/zoneamento.py) em 2026-10-28.
 """
 Cruzamento lote × zoneamento e CA máximo por lote (fonte única, usada pelo
 data_loader e pelo scripts/preparar_parquet.py).

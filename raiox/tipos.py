@@ -16,7 +16,7 @@ class Premissas:
     preco_m2: float | None = None
     retiradas: tuple[str, ...] = ()
     base_vgv: str = "referencia_ca"
-    # Padrões do Prospectar copiados do mapa do app antigo (prospeccao-marechal-tito/app.py):
+    # Padrões do Prospectar copiados do mapa do app antigo (app antigo de prospecção, app.py):
     raio_entorno_m: float = 1500.0          # o "raio" antigo era a faixa de 1.500 m (buffer.geojson)
     meta_vgv: float = 100_000_000.0         # app.py:280 "VGV mínimo (R$ milhões)", value=100
     area_max_lote_m2: float = 50_000.0      # app.py:304-307 "Área máxima do lote", value=50_000

@@ -205,6 +205,9 @@ class Api:
     def modo(self) -> dict[str, Any]:
         return self._executar(self._comum, "ler o modo da janela", self._comum.modo)
 
+    def autoteste_referencia(self) -> dict[str, Any]:
+        return self._executar(self._comum, "ler a referência do autoteste", self._comum.autoteste_referencia)
+
     def registrar_autoteste(self, resultado: Mapping[str, Any]) -> dict[str, Any]:
         return self._executar(
             self._comum, "gravar o autoteste", lambda: self._comum.registrar_autoteste(resultado)
@@ -325,11 +328,14 @@ class Api:
             lambda: self._prospectar.desenho(vertices, nome, self._comum.definir_premissas(premissas)),
         )
 
-    def prospectar_faixa_marechal_tito(self, premissas: Mapping[str, Any]) -> dict[str, Any]:
+    def prospectar_listar_prontas(self) -> dict[str, Any]:
+        return self._executar(self._prospectar, "listar as áreas prontas", self._prospectar.listar_prontas)
+
+    def prospectar_regiao_pronta(self, nome: str, premissas: Mapping[str, Any]) -> dict[str, Any]:
         return self._executar(
             self._prospectar,
-            "calcular a faixa da Av. Marechal Tito",
-            lambda: self._prospectar.faixa_marechal_tito(self._comum.definir_premissas(premissas)),
+            "calcular a área pronta",
+            lambda: self._prospectar.regiao_pronta(nome, self._comum.definir_premissas(premissas)),
         )
 
     def prospectar_listar_regioes(self) -> dict[str, Any]:

@@ -544,8 +544,6 @@ body.tema-escuro .leaflet-tooltip { background: var(--superficie); color: var(--
 .faixa-dados[hidden] { display: none; }
 .faixa-dados > span { flex: 1 1 auto; min-width: 0; }
 
-/* Programa instalado: o atalho da Marechal Tito depende de um polígono que só existe no PC do autor */
-body.instalado #pr-btn-marechal { display: none; }
 
 /* Dica dos campos do Simulador (passar o mouse no ⓘ) */
 .dica { cursor: help; opacity: .7; }

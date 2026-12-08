@@ -662,6 +662,13 @@ class Comum:
         dados.limpar_caches()
         return {"atualizados": n}
 
+    def autoteste_referencia(self) -> dict[str, Any]:
+        """Lote, área pronta e números esperados do autoteste: data/autoteste_referencia.json (só no PC do autor)."""
+        arquivo = dados.pasta_dados() / "autoteste_referencia.json"
+        if not arquivo.exists():
+            return {"referencia": None}
+        return {"referencia": json.loads(arquivo.read_text(encoding="utf-8"))}
+
     def registrar_autoteste(self, resultado: Mapping[str, Any]) -> dict[str, Any]:
         """Grava o resultado do autoteste em %TEMP%\\raiox_autoteste.json e fecha a janela no autoteste."""
         arquivo = Path(tempfile.gettempdir()) / "raiox_autoteste.json"

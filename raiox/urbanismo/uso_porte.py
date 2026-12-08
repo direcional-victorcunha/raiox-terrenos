@@ -1,4 +1,4 @@
-# Cópia congelada de prospeccao-marechal-tito/core/uso_porte.py em 2026-10-28.
+# Cópia congelada do app antigo de prospecção (core/uso_porte.py) em 2026-10-28.
 # NOTA: regras sem fonte na SPEC — HISTORICO item 10.
 """
 Validações de uso e porte (subcategorias R2v, via mínima, ZEIS) por regime/produto.

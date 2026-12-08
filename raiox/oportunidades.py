@@ -2,7 +2,7 @@
 
 Funções puras sobre um `Entorno` já calculado (nada de disco além do CSV pedido).
 Fatos e contas, sem nota: a ordem padrão é por VGV potencial, como no antigo
-(prospeccao-marechal-tito/app.py:1100-1117, "Melhores oportunidades").
+(app antigo de prospecção, app.py:1100-1117, "Melhores oportunidades").
 
 Dois modos de exibição:
 - "oportunidades": lotes que batem a meta, duplas, trincas e os escondidos (cinza, com motivo);

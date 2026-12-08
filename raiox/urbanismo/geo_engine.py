@@ -1,4 +1,4 @@
-# Cópia congelada de prospeccao-marechal-tito/core/geo_engine.py em 2026-10-28.
+# Cópia congelada do app antigo de prospecção (core/geo_engine.py) em 2026-10-28.
 from collections import defaultdict
 
 import numpy as np

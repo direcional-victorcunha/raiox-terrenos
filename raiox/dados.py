@@ -537,18 +537,22 @@ class RegiaoProntaAusente(FileNotFoundError):
     """A área pronta (data/regioes/<nome>.geojson) não está no pacote de dados."""
 
 
-def regiao_pronta(nome: str) -> str:
-    """Polígono (WKT, WGS84) de uma área pronta do pacote de dados: data/regioes/<nome>.geojson.
+def regioes_prontas() -> list[str]:
+    """Nomes das áreas prontas que existem neste PC (data/regioes/*.geojson); no colega, nenhuma.
 
-    Hoje só há "marechal-tito": a faixa de 1.500 m em volta da Av. Marechal Tito do app antigo
-    (prospeccao-marechal-tito/data/regioes/marechal-tito/buffer.geojson, feita sobre o traçado
-    da via; 43,8 km²). Vários polígonos no arquivo viram a união deles.
+    Ficam só nos dados locais, nunca no código: o nome de uma área em estudo não vai ao repositório público.
     """
+    pasta = pasta_dados() / "regioes"
+    return sorted(p.stem for p in pasta.glob("*.geojson")) if pasta.exists() else []
+
+
+def regiao_pronta(nome: str) -> str:
+    """Polígono (WKT, WGS84) de uma área pronta: data/regioes/<nome>.geojson (união dos polígonos)."""
     caminho = pasta_dados() / "regioes" / f"{nome}.geojson"
     if not caminho.exists():
         raise RegiaoProntaAusente(
             f"A área pronta '{nome}' não está no pacote de dados ({caminho}). "
-            "Copie o buffer.geojson do app antigo para esse caminho."
+            "Copie o GeoJSON da área para esse caminho."
         )
     with open(caminho, "r", encoding="utf-8") as f:
         conteudo = json.load(f)

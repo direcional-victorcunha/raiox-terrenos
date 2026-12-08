@@ -180,7 +180,7 @@ def gerar_entorno(entorno: Entorno, premissas: Premissas, pasta: Path, nome_base
             candidatos_meta.append(c)
 
     # Lotes dos candidatos: os da área já estão no Entorno; os que faltarem, numa leitura só
-    # (antes era uma leitura do parquet por lote: 118 s na faixa da Marechal Tito).
+    # (antes era uma leitura do parquet por lote: 118 s numa faixa de 43,8 km²).
     lotes_por_id = {a.cadastro.cd_identificador: a.cadastro for a in entorno.lotes}
     faltando = sorted({cid for c in entorno.candidatos for cid in c.ids if cid not in lotes_por_id})
     lotes_por_id.update(dados.lotes_por_ids(faltando))

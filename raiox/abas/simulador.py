@@ -5,7 +5,7 @@ O estado da aba é o terreno escolhido (um lote, ou uma dupla/trinca do Prospect
 premissas atuais, como no painel do Raio-X do lote. As premissas comuns só dão os valores
 iniciais do formulário; a simulação usa exatamente os parâmetros que a tela mandar.
 
-Composição (dupla/trinca), como a view "gleba" do app antigo (prospeccao-marechal-tito/app.py:1180-1197):
+Composição (dupla/trinca), como a view "gleba" do app antigo (app antigo de prospecção, app.py:1180-1197):
 área = soma das áreas dos lotes, zona = a do primeiro lote, CA inicial = Σ área computável ÷ Σ área.
 """
 
@@ -289,7 +289,7 @@ class AbaSimulador:
                 "regime": "⚙ Premissas",
                 "cota_solidariedade": "⚙ Premissas",
                 "area_construida_existente_m2": "cadastro (soma dos lotes)" if composicao else "cadastro",
-                "demais": "padrões do simulador antigo (prospeccao-marechal-tito/app.py)",
+                "demais": "padrões do simulador antigo (app antigo de prospecção)",
             },
         }
 

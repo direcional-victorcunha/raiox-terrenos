@@ -14,8 +14,8 @@ from typing import Any
 
 from raiox import caminhos, dados, mapa
 
-# ~300 m na Av. Marechal Tito: lotes, zoneamento (perimetro_zona) e água
-_BBOX = (-46.4300, -23.5300, -46.4270, -23.5270)
+# ~300 m no centro (Sé): lotes, zoneamento (perimetro_zona) e água
+_BBOX = (-46.6355, -23.5515, -46.6325, -23.5485)
 _PASSOS = (
     ("lotes", lambda: len(dados.lotes_no_bbox(_BBOX))),
     ("zoneamento", lambda: len(dados.feicoes("perimetro_zona_lei_18177_24", _BBOX))),

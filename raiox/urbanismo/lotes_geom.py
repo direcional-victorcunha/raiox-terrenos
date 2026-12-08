@@ -1,11 +1,11 @@
-# Cópia congelada de prospeccao-marechal-tito/core/lotes_geom.py em 2026-10-28.
+# Cópia congelada do app antigo de prospecção (core/lotes_geom.py) em 2026-10-28.
 """
 Geometria dos lotes sob demanda.
 
 Montar 140 mil polígonos GeoJSON na memória (e varrê-los a cada interação) era o maior custo
 do app, mas só ~500 lotes aparecem no mapa. `LotesLazy` guarda o WKT no DataFrame e só
 converte os lotes pedidos. `selecionar` aceita também o FeatureCollection completo
-(região Marechal Tito, que ainda usa o GeoJSON).
+(áreas prontas, que ainda usam o GeoJSON).
 """
 
 import shapely

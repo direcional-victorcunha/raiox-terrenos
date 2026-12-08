@@ -285,8 +285,7 @@
     $("bloqueio-versao-sim").disabled = false;
   }
 
-  // Programa instalado: sem o cadastro da cidade, a busca por endereço some e o atalho da Marechal Tito
-  // (polígono que só existe no PC do autor) também.
+  // Programa instalado: sem o cadastro da cidade, a busca por endereço some.
   function aplicarModoInstalado() {
     document.body.classList.add("instalado");
     window.RaioX.instalado = true;
@@ -1187,7 +1186,7 @@
     return achados;
   }
 
-  // Confere a ponte, as três abas, o envelope, o círculo de 1.500 m do 7238009, VGV painel = tabela,
+  // Confere a ponte, as três abas, o envelope, o círculo de 1.500 m do lote de referência, VGV painel = tabela,
   // o foco atravessando as 3 abas, o quarteirão, as ferramentas L/R/D, as áreas prontas e a rolagem.
   // --- Teste de sobreposição do HUD do Prospectar: mede os retângulos de tudo o que flutua sobre o mapa ---
   const aguardarLayout = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 80))));
@@ -1352,14 +1351,18 @@
     r.envelope_simulador = sim;
     if (sim.ok !== false || sim.aba !== "simulador") falha("o envelope do simulador não devolveu ok=false/aba=simulador");
 
-    // Contas com premissas de teste explícitas (não grava em disco): círculo de 1.500 m do 7238009.
+    // Lote, área e números de referência vêm de data/autoteste_referencia.json (só no PC do autor: o lote
+    // de referência não vai ao código público). Contas com premissas de teste explícitas (não grava em disco).
+    const refResp = await chamar("autoteste_referencia");
+    const ref = (refResp.ok && refResp.referencia) || {};
+    if (!ref.lote) falha("falta data/autoteste_referencia.json: as contas do autoteste não têm referência");
     const teste = Object.assign({}, premissas, {
       preco_m2: 7000, ticket_unidade: null, fator_privativo: 0.7, retiradas: [], base_vgv: "referencia_ca",
       acesso_via_estreita: false, vila: false, rua_sem_saida: false, meta_vgv: 100000000, criterio_meta: "vgv", area_max_lote_m2: 50000,
       limite_esconder_pct: 50, triagem_esconde: ["publica", "favela", "condominio"], divisa_min_m: 20, mostrar_duplas: true, mostrar_trincas: true,
       regime: "R2V_LIVRE", multiplicador_ehis_ehmp: false, limite_divergencia_area_pct: 5
     });
-    const centro = await chamar("prospectar_escolher_centro", "7238009");
+    const centro = await chamar("prospectar_escolher_centro", ref.lote);
     const ent = centro.ok ? await chamar("prospectar_entorno", 1500, teste) : centro;
     if (ent.ok) {
       const cs = ent.entorno.candidatos;
@@ -1370,8 +1373,8 @@
         duplas: vis.filter((c) => c.tipo === "dupla").length,
         trincas: vis.filter((c) => c.tipo === "trinca").length
       };
-      const lote = await chamar("lote_escolher", "7238009", teste);
-      const linha = cs.find((c) => c.tipo === "lote" && c.ids[0] === "7238009");
+      const lote = await chamar("lote_escolher", ref.lote, teste);
+      const linha = cs.find((c) => c.tipo === "lote" && c.ids[0] === ref.lote);
       r.vgv_painel = lote.ok ? lote.resultado.area_util.vgv : lote.erro;
       r.vgv_tabela = linha ? linha.vgv : null;
       if (r.vgv_painel !== r.vgv_tabela) falha("VGV do painel diferente do VGV da tabela");
@@ -1387,21 +1390,21 @@
       const camadasIni = await ligarTodasAsCamadas("sem área e sem terreno em foco");
       r.camadas_ligadas_inicio = camadasIni.resultado;
       camadasIni.falhas.forEach(falha);
-      // 1. Foco pelo clique no mapa (ferramenta L) sobre o 7238009, depois o círculo de 1.500 m.
-      const ponto = await chamar("foco_definir", ["7238009"], premissas);
+      // 1. Foco pelo clique no mapa (ferramenta L) sobre o lote de referência, depois o círculo de 1.500 m.
+      const ponto = await chamar("foco_definir", [ref.lote], premissas);
       if (!ponto.ok) throw new Error(ponto.erro);
       await limparFoco();
       ativarAba("prospectar");
       await chamarGancho("prospectar", "teclar", "l");
       await chamarGancho("prospectar", "clicarMapaEm", ponto.foco.ponto[0], ponto.foco.ponto[1]);
       r.foco_pelo_clique = foco ? foco.ids : null;
-      if (!foco || !mesmosIds(foco.ids, ["7238009"])) falha("o clique com a ferramenta L não pôs o 7238009 em foco");
+      if (!foco || !mesmosIds(foco.ids, [ref.lote])) falha("o clique com a ferramenta L não pôs o lote de referência em foco");
       r.barra_foco = barra.conteudo.textContent;
       if (!r.barra_foco.includes("133.280.0000") || !r.barra_foco.includes("CA 2,00")) falha("a barra do foco não mostrou SQL e CA: " + r.barra_foco);
       await chamarGancho("prospectar", "verEntornoDoFoco", 1500);
       const circ = chamarGancho("prospectar", "estadoTela");
       r.tela_circulo = { contagens: circ.contagens, area: circ.area, linhas: circ.linhas };
-      if (JSON.stringify(circ.contagens) !== JSON.stringify({ lotes: 8, duplas: 5, trincas: 0, escondidos: 12 })) falha("círculo de 1.500 m pela tela diferente de 8 · 5 · 0 · 12 (condomínios escondidos desde 08/12): " + JSON.stringify(circ.contagens));
+      if (JSON.stringify(circ.contagens) !== JSON.stringify(ref.contagens_circulo)) falha("círculo de 1.500 m pela tela diferente da referência " + JSON.stringify(ref.contagens_circulo) + ": " + JSON.stringify(circ.contagens));
       // B3: caminho sem ✓ falso. Com a área calculada e o terreno em foco, só Área está feita.
       const feitos = () => window.RaioX.estadoFluxo().filter((p) => p.feito).map((p) => p.rotulo);
       r.caminho_apos_area = feitos();
@@ -1447,11 +1450,11 @@
       await ativarAba("lote");
       const lt = chamarGancho("lote", "estadoTela");
       r.tela_lote = lt;
-      if (!lt.aberto || lt.aberto !== "7238009") falha("o Raio-X não abriu o lote em foco");
+      if (!lt.aberto || lt.aberto !== ref.lote) falha("o Raio-X não abriu o lote em foco");
       if (!(lt.quarteirao.n >= 1) || !lt.quarteirao.todos_da_quadra) falha("o mapa do Raio-X mostrou lote fora da quadra do foco");
       if (!lt.quarteirao.aberto_destacado) falha("o lote em foco não ficou destacado no quarteirão");
       if (!lt.travado) falha("o mapa do Raio-X não ficou travado na quadra");
-      if (!lt.texto.includes("R$ 296.310.000")) falha("o Raio-X não mostrou o VGV potencial de R$ 296.310.000");
+      if (!lt.texto.includes(ref.vgv_texto)) falha("o Raio-X não mostrou o VGV potencial de " + ref.vgv_texto);
       if (!lt.texto.includes("Área do desenho")) falha("o Raio-X não mostrou a área do desenho ao lado do cadastro");
       r.caminho_apos_terreno = feitos();
       if (!r.caminho_apos_terreno.includes("Terreno")) falha("caminho: abrir o Terreno não marcou Terreno ✓");
@@ -1459,7 +1462,7 @@
       await ativarAba("simulador");
       const sm1 = chamarGancho("simulador", "estadoTela");
       r.tela_simulador_foco = sm1.terreno;
-      if (!sm1.terreno || !mesmosIds(sm1.terreno.ids, ["7238009"])) falha("o Simulador não recebeu o lote em foco");
+      if (!sm1.terreno || !mesmosIds(sm1.terreno.ids, [ref.lote])) falha("o Simulador não recebeu o lote em foco");
 
       // 3. Foco numa dupla escolhida na tabela do Prospectar: atravessa o Raio-X e o Simulador.
       await ativarAba("prospectar");
@@ -1495,15 +1498,15 @@
       r.tela_simulador_dupla = smDupla.terreno;
       if (!smDupla.terreno || smDupla.terreno.tipo !== "dupla" || !mesmosIds(smDupla.terreno.ids, idsDupla)) falha("o Simulador não recebeu a dupla em foco");
 
-      // 4. Áreas prontas: faixa da Av. Marechal Tito, detalhe da dupla, modo "Todos os lotes".
+      // 4. Área pronta de referência, detalhe da dupla, modo "Todos os lotes".
       await ativarAba("prospectar");
       let t0 = performance.now();
-      await chamarGancho("prospectar", "usarFaixaMarechal");
-      r.tempo_faixa_marechal_s = Math.round((performance.now() - t0) / 100) / 10;
+      await chamarGancho("prospectar", "usarAreaPronta", ref.area_pronta);
+      r.tempo_area_pronta_s = Math.round((performance.now() - t0) / 100) / 10;
       const mt = chamarGancho("prospectar", "estadoTela");
-      r.tela_faixa_marechal = { contagens: mt.contagens, area: mt.area, resumo_passo: mt.resumo_area };
-      if (!mt.area.includes("Marechal Tito") || !mt.area.includes("km²")) falha("a barra do mapa não diz a área usada e o tamanho");
-      if (JSON.stringify(mt.contagens) !== JSON.stringify({ lotes: 100, duplas: 40, trincas: 11, escondidos: 64 })) falha("faixa da Marechal Tito diferente de 100 · 40 · 11 · 64 (condomínios escondidos desde 08/12): " + JSON.stringify(mt.contagens));
+      r.tela_area_pronta = { contagens: mt.contagens, area: mt.area, resumo_passo: mt.resumo_area };
+      if (!mt.area.includes(ref.area_pronta) || !mt.area.includes("km²")) falha("a barra do mapa não diz a área usada e o tamanho");
+      if (JSON.stringify(mt.contagens) !== JSON.stringify(ref.contagens_area_pronta)) falha("área pronta diferente da referência " + JSON.stringify(ref.contagens_area_pronta) + ": " + JSON.stringify(mt.contagens));
       await chamarGancho("prospectar", "filtrar", "dupla");
       await chamarGancho("prospectar", "selecionarPrimeira", "dupla");
       await chamarGancho("prospectar", "filtrar", "todas");
@@ -1591,8 +1594,8 @@
     premissas = Object.assign({}, teste, { raio_entorno_m: originais.raio_entorno_m });
     try {
       await ativarAba("simulador");
-      await chamarGancho("simulador", "buscar", "7238009");
-      if (!foco || !mesmosIds(foco.ids, ["7238009"])) falha("a busca do Simulador não pôs o lote em foco");
+      await chamarGancho("simulador", "buscar", ref.lote);
+      if (!foco || !mesmosIds(foco.ids, [ref.lote])) falha("a busca do Simulador não pôs o lote em foco");
       chamarGancho("simulador", "definirCampo", "fs", "");
       await chamarGancho("simulador", "simular");
       const semFs = chamarGancho("simulador", "estadoTela");
@@ -1602,8 +1605,8 @@
       await chamarGancho("simulador", "simular");
       const sm = chamarGancho("simulador", "estadoTela");
       r.simulador = { terreno: sm.terreno, linhas_dre: sm.linhas_dre, exportar_habilitado: sm.exportar_habilitado, mensagem: sm.mensagem };
-      if (!sm.terreno || !sm.terreno.zona || !(sm.terreno.area_liquida_m2 > 21000)) falha("simulador: o topo não mostrou o terreno do 7238009");
-      if (!(sm.linhas_dre >= 7) || !sm.exportar_habilitado || !sm.resultado.replace(/\s/g, " ").includes("R$ 296.310.000")) falha("simulador: o resultado do 7238009 não apareceu com a DRE e o VGV de R$ 296.310.000");
+      if (!sm.terreno || !sm.terreno.zona || !(sm.terreno.area_liquida_m2 > ref.area_min_m2)) falha("simulador: o topo não mostrou o terreno de referência");
+      if (!(sm.linhas_dre >= 7) || !sm.exportar_habilitado || !sm.resultado.replace(/\s/g, " ").includes(ref.vgv_texto)) falha("simulador: o resultado do lote de referência não apareceu com a DRE e o VGV " + ref.vgv_texto);
       r.caminho_apos_simular = window.RaioX.estadoFluxo().filter((p) => p.feito).map((p) => p.rotulo);
       if (!r.caminho_apos_simular.includes("Simulador")) falha("caminho: simular não marcou Simulador ✓");
       // U6: nenhum rótulo do Simulador cortado

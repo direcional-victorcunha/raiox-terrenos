@@ -1,4 +1,4 @@
-# Cópia congelada de prospeccao-marechal-tito/core/contexto.py em 2026-10-28.
+# Cópia congelada do app antigo de prospecção (core/contexto.py) em 2026-10-28.
 """
 Sinais e alertas legados extraídos de core.contexto para manter compatibilidade com geo_engine.
 """

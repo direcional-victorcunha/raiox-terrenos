@@ -88,7 +88,7 @@
     const inputCentro = $("pr-busca");
     const centroOpcoes = $("pr-centro-opcoes");
     const btnEntorno = $("pr-btn-entorno");
-    const btnMarechal = $("pr-btn-marechal");
+    const caixaProntas = $("pr-prontas");
     const selRegioes = $("pr-regioes");
     const btnRegiao = $("pr-btn-regiao");
     const btnExcluirRegiao = $("pr-btn-excluir-regiao");
@@ -258,7 +258,7 @@
       atualizarEtapa();
       const f = focoComum.atual();
       btnEntorno.disabled = calculando || !f;
-      for (const b of [btnMarechal, btnKmz]) b.disabled = calculando;
+      for (const b of [...caixaProntas.querySelectorAll("button"), btnKmz]) b.disabled = calculando;
       btnRegiao.disabled = calculando || !selRegioes.value;
       btnExcluirRegiao.disabled = calculando || !selRegioes.value;
       btnCsv.disabled = calculando || !dados;
@@ -676,7 +676,7 @@
       if (b.isValid()) mapa.map.fitBounds(b, { padding: [60, 60], maxZoom: 17 });
     }
 
-    // --- Passo 1: círculo em volta do foco, faixa, Marechal Tito, regiões e KMZ ---
+    // --- Passo 1: círculo em volta do foco, áreas prontas, regiões e KMZ ---
     async function calcularCirculoFoco() {
       const f = focoComum.atual();
       if (!f) { msgE("Escolha um lote (clique nele no mapa ou busque o SQL no passo 1).", "erro"); return; }
@@ -713,9 +713,22 @@
       await calcularCirculoFoco();
     }
 
-    async function faixaMarechal() {
+    // Áreas prontas: só as que existem nos dados locais deste PC (data/regioes); no colega não aparece nada.
+    async function areaPronta(nome) {
       limparPonto();
-      await executarArea("Calculando a faixa da Av. Marechal Tito (43,8 km²)… pode levar uns 15 s", "prospectar_faixa_marechal_tito", [premissasOuErro()]);
+      await executarArea("Calculando a área pronta “" + nome + "”… pode levar uns 15 s", "prospectar_regiao_pronta", [nome, premissasOuErro()]);
+    }
+
+    async function atualizarProntas() {
+      const res = await chamar("prospectar_listar_prontas");
+      const nomes = (res.ok && res.prontas) || [];
+      caixaProntas.replaceChildren(...nomes.map((nome) => {
+        const b = el("button", "bt", "Área pronta: " + nome);
+        b.type = "button";
+        b.addEventListener("click", ctx.proteger(() => areaPronta(nome)));
+        return b;
+      }));
+      caixaProntas.hidden = !nomes.length;
     }
 
     async function atualizarRegioes() {
@@ -774,7 +787,6 @@
       return texto ? buscarCentro(texto) : undefined;
     }));
     btnEntorno.addEventListener("click", ctx.proteger(calcularCirculoFoco));
-    btnMarechal.addEventListener("click", ctx.proteger(faixaMarechal));
 
     // --- Cálculo das áreas ---
     async function executarArea(texto, metodo, args) {
@@ -1439,6 +1451,7 @@
         montarTriagem(op.triagem);
         sincronizarMeta();
         await atualizarRegioes();
+        await atualizarProntas();
       },
       aoMudarPremissas(motivo) {
         const p = window.RaioX.premissas.atuais();
@@ -1491,7 +1504,7 @@
       // Ganchos do autoteste (comum.js): os mesmos caminhos dos botões, do teclado e do clique no mapa.
       teclar(tecla) { document.dispatchEvent(new KeyboardEvent("keydown", { key: tecla, bubbles: true })); },
       clicarMapaEm: (lat, lng) => aoClicarMapa(L.latLng(lat, lng)),
-      usarFaixaMarechal: () => faixaMarechal(),
+      usarAreaPronta: (nome) => areaPronta(nome),
       definirModo: (modo) => definirModo(modo),
       filtrar: (tipo) => filtrar(tipo),
       async marcarPontoEm(lat, lng, raio) {

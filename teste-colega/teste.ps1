@@ -41,7 +41,7 @@ function Testar($nome, $url) {
     }
 }
 Reg "[3] Rede"
-$wfs = "http://wfs.geosampa.prefeitura.sp.gov.br/geoserver/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=geoportal:lote_cidadao&outputFormat=application/json&srsName=EPSG:4326&count=5&bbox=354000,7397000,354300,7397300,EPSG:31983"
+$wfs = "http://wfs.geosampa.prefeitura.sp.gov.br/geoserver/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=geoportal:lote_cidadao&outputFormat=application/json&srsName=EPSG:4326&count=5&bbox=333100,7394500,333400,7394800,EPSG:31983"
 Testar "GeoSampa WFS (lotes, http)" $wfs
 Testar "GitHub (atualizacao do programa, https)" "https://github.com"
 Testar "GitHub raw (https)" "https://raw.githubusercontent.com/github/gitignore/main/README.md"
